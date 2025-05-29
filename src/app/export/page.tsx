@@ -19,7 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import ReportPreviewCard from '@/components/export/ReportPreviewCard'; // New component
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns'; // Added parseISO import
 
 
 // Placeholder for DatePickerWithRange component
@@ -29,29 +29,29 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
 
   const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newStartDateString = e.target.value;
-    const newStartDate = newStartDateString ? new Date(newStartDateString + "T00:00:00") : undefined; 
+    const newStartDate = newStartDateString ? new Date(newStartDateString + "T00:00:00") : undefined;
     setStartDate(newStartDate);
     onDateChange({ from: newStartDate, to: endDate });
   };
 
   const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newEndDateString = e.target.value;
-    const newEndDate = newEndDateString ? new Date(newEndDateString + "T00:00:00") : undefined; 
+    const newEndDate = newEndDateString ? new Date(newEndDateString + "T00:00:00") : undefined;
     setEndDate(newEndDate);
     onDateChange({ from: startDate, to: newEndDate });
   };
-  
+
   return (
     <div className="flex flex-col sm:flex-row gap-2 items-center">
-      <input 
-        type="date" 
+      <input
+        type="date"
         value={startDate ? startDate.toISOString().split('T')[0] : ''}
         onChange={handleStartDateChange}
         className="border border-input rounded-md px-3 py-2 text-sm w-full bg-background text-foreground"
         aria-label="Start Date"
       />
       <span className="text-muted-foreground">to</span>
-      <input 
+      <input
         type="date"
         value={endDate ? endDate.toISOString().split('T')[0] : ''}
         onChange={handleEndDateChange}
@@ -70,16 +70,16 @@ export default function ExportPage() {
   const [fileFormat, setFileFormat] = React.useState<'pdf' | 'png'>('pdf');
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
   const [isGenerating, setIsGenerating] = React.useState(false);
-  
+
   const reportPreviewRef = React.useRef<HTMLDivElement>(null);
 
   const { data: transactionsData, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
-    queryKey: ['transactions', user?.uid, 'allForExport'], 
+    queryKey: ['transactions', user?.uid, 'allForExport'],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
-      return getTransactions(user.uid); 
+      return getTransactions(user.uid);
     },
-    enabled: !!user && !authLoading, 
+    enabled: !!user && !authLoading,
   });
 
   const handleGenerateReport = async () => {
@@ -97,8 +97,8 @@ export default function ExportPage() {
     }
 
     setIsGenerating(true);
-    toast({ 
-      title: "Generating Report...", 
+    toast({
+      title: "Generating Report...",
       description: `Exporting ${exportType} as ${fileFormat.toUpperCase()} for the selected period.`,
     });
 
@@ -118,7 +118,7 @@ export default function ExportPage() {
         setIsGenerating(false);
         return;
     }
-    
+
     try {
         const canvas = await html2canvas(reportPreviewRef.current, {
             scale: 2, // Increase scale for better resolution
@@ -152,7 +152,7 @@ export default function ExportPage() {
         setIsGenerating(false);
     }
   };
-  
+
   // Filter transactions based on dateRange for the preview card
   const transactionsForPreview = React.useMemo(() => {
     if (!transactionsData || !dateRange || !dateRange.from || !dateRange.to) {
@@ -260,12 +260,12 @@ export default function ExportPage() {
               )}
             </Button>
           </div>
-          
+
           {exportType === 'summary' && transactionsData && (
             <div className="mt-6 border-t pt-6">
                 <h3 className="text-lg font-semibold mb-2 text-muted-foreground">Report Preview:</h3>
                 {/* This div will be captured by html2canvas. It's styled to be visually separate. */}
-                <div id="report-preview-content" ref={reportPreviewRef} className="bg-card p-0 rounded-lg "> 
+                <div id="report-preview-content" ref={reportPreviewRef} className="bg-card p-0 rounded-lg ">
                     <ReportPreviewCard transactions={transactionsForPreview} dateRange={dateRange} currency={currency} />
                 </div>
             </div>
@@ -274,7 +274,7 @@ export default function ExportPage() {
           <div className="text-sm text-muted-foreground pt-2 flex items-start">
             <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
             <span>
-              Note: Export for 'Detailed Transactions' is under development. 
+              Note: Export for 'Detailed Transactions' is under development.
               Summary export quality may vary by browser.
             </span>
           </div>
