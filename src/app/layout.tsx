@@ -1,8 +1,10 @@
+
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
-import AppShell from '@/components/layout/AppShell'; // Import AppShell
+import AppShell from '@/components/layout/AppShell';
+import { AuthProvider } from '@/contexts/AuthContext'; // Import AuthProvider
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -26,15 +28,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
-      <body className="font-sans antialiased"> {/* Use Tailwind's font-sans, which will pick up the CSS var */}
-        {/* AppShell will provide the main layout (sidebar, header) */}
-        {/* It should conditionally render based on route (e.g., not on login page) */}
-        {/* For now, we assume it wraps content that needs the shell */}
-        {/* A more robust solution would involve route groups and different layouts */}
-        <AppShell>
-          {children}
-        </AppShell>
-        <Toaster />
+      <body className="font-sans antialiased">
+        <AuthProvider> {/* Wrap with AuthProvider */}
+          <AppShell>
+            {children}
+          </AppShell>
+          <Toaster />
+        </AuthProvider>
       </body>
     </html>
   );

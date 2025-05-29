@@ -1,8 +1,9 @@
+
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Menu, Bell, UserCircle, Search, PlusCircle } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Menu, Bell, UserCircle, Search, PlusCircle, LogOut, Loader2 } from 'lucide-react';
 import { NAV_ITEMS, APP_NAME } from '@/lib/constants';
 import { Logo } from '@/components/icons/Logo';
 import NavLink from './NavLink';
@@ -12,16 +13,49 @@ import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import * as React from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+  const [isMobileNavOpen, setIsMobileNavOpen] = React.useState(false);
 
-  // Hide AppShell on login page
-  if (pathname === '/login') {
-    return <>{children}</>;
+  const protectedRoutes = NAV_ITEMS.map(item => item.href); // All main nav items are protected
+  const isPublicPage = ['/login', '/signup'].includes(pathname);
+
+  React.useEffect(() => {
+    if (!loading && !user && !isPublicPage) {
+      router.push('/login');
+    }
+  }, [user, loading, pathname, router, isPublicPage]);
+
+  if (loading && !isPublicPage) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // If user is not authenticated and not on a public page, children might render briefly before redirect
+  // This check prevents rendering the shell for unauthenticated users on protected routes.
+  if (!user && !isPublicPage) {
+     return null; // Or a minimal loading/redirecting message
   }
   
-  const [isMobileNavOpen, setIsMobileNavOpen] = React.useState(false);
+  // Hide AppShell on login/signup pages even if user object exists briefly before redirect
+  if (isPublicPage) {
+    return <>{children}</>;
+  }
+
+
+  const getUserFallback = () => {
+    if (user?.email) {
+      return user.email.charAt(0).toUpperCase();
+    }
+    return "U";
+  }
 
   return (
     <div className="flex min-h-screen w-full bg-background">
@@ -88,7 +122,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </SheetContent>
           </Sheet>
           
-          {/* Desktop Header Title (can be dynamic based on page) */}
           <div className="hidden sm:block">
             <h1 className="text-xl font-semibold">
               {NAV_ITEMS.find(item => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)))?.label || APP_NAME}
@@ -112,20 +145,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src="https://placehold.co/100x100.png" alt="User avatar" data-ai-hint="user avatar" />
-                    <AvatarFallback>U</AvatarFallback>
+                    <AvatarImage src={user?.photoURL || "https://placehold.co/100x100.png"} alt="User avatar" data-ai-hint="user avatar" />
+                    <AvatarFallback>{getUserFallback()}</AvatarFallback>
                   </Avatar>
                   <span className="sr-only">Toggle user menu</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel>My Account</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem>Settings</DropdownMenuItem>
-                <DropdownMenuItem>Support</DropdownMenuItem>
+                <DropdownMenuLabel>{user?.displayName || user?.email || 'My Account'}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href="/login">Logout</Link>
+                    <Link href="/settings">Settings</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled>Support</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={logout} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Logout
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
