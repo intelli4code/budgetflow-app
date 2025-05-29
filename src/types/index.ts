@@ -2,16 +2,16 @@
 export type TransactionType = 'income' | 'expense';
 
 export interface Transaction {
-  id: string;
+  id: string; // Firestore document ID
   userId: string;
   amount: number;
-  date: string; // ISO string
+  date: string; // ISO string (e.g., new Date().toISOString())
   categoryId: string;
   description: string;
   type: TransactionType;
   paymentMethod?: string;
   photoUrl?: string;
-  location?: string; // or a more complex GeoJSON object
+  location?: string;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
 }
@@ -22,9 +22,9 @@ export interface Category {
   name: string;
   icon?: string; // Lucide icon name or SVG path
   color?: string; // Hex color
-  type: TransactionType | 'transfer'; // To differentiate between income/expense categories
+  type: TransactionType | 'transfer';
   isCustom: boolean;
-  parentId?: string | null; // For sub-categories
+  parentId?: string | null;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
 }
@@ -32,14 +32,14 @@ export interface Category {
 export type BudgetType = 'monthly' | 'savings_goal' | 'one_time';
 
 export interface Budget {
-  id: string;
+  id: string; // Firestore document ID
   userId: string;
   name: string;
-  categoryId?: string | null; // Optional: if null, it's an overall budget
+  categoryId?: string | null;
   amountBudgeted: number;
-  currentSpent: number;
+  currentSpent: number; // Note: Automatic updates to this based on transactions are not part of this change.
   startDate: string; // ISO string
-  endDate?: string | null; // ISO string, null for ongoing savings goals or default monthly
+  endDate?: string | null; // ISO string
   type: BudgetType;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
@@ -57,8 +57,12 @@ export interface Account {
   updatedAt: string; // ISO string
 }
 
-// For AI categorization
+// For AI categorization (remains the same)
 export interface PastTransaction {
   description: string;
   category: string;
 }
+
+// Utility type for data being sent to Firestore (omits id, userId is handled by path)
+export type FirestoreTransactionData = Omit<Transaction, 'id' | 'userId'>;
+export type FirestoreBudgetData = Omit<Budget, 'id' | 'userId'>;

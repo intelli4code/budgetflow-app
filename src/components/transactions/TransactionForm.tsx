@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -12,13 +13,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Paperclip, MapPin, Zap } from 'lucide-react';
+import { CalendarIcon, Paperclip, MapPin, Zap, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
-import type { PastTransaction, Transaction, TransactionType } from '@/types';
+import type { PastTransaction, Transaction, TransactionType, FirestoreTransactionData } from '@/types';
 import { CATEGORY_SUGGESTIONS } from '@/lib/constants';
+import { useAuth } from '@/contexts/AuthContext';
+import { addTransaction } from '@/lib/firebase/firestore'; // Import addTransaction
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+
 
 const transactionFormSchema = z.object({
   type: z.enum(['income', 'expense']).default('expense'),
@@ -27,13 +32,11 @@ const transactionFormSchema = z.object({
   categoryId: z.string().min(1, { message: 'Category is required' }),
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
-  // photo: typeof window === 'undefined' ? z.any().optional() : z.instanceof(FileList).optional(), // Complex, handle manually
   location: z.string().optional(),
 });
 
 type TransactionFormValues = z.infer<typeof transactionFormSchema>;
 
-// Mock past transactions for AI. In a real app, fetch this for the user.
 const mockPastTransactions: PastTransaction[] = [
     { description: "Starbucks coffee", category: "Food & Drinks" },
     { description: "Monthly rent payment", category: "Housing" },
@@ -42,6 +45,8 @@ const mockPastTransactions: PastTransaction[] = [
 
 export default function TransactionForm({ initialData }: { initialData?: Partial<Transaction> }) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
   const [suggestedCategory, setSuggestedCategory] = React.useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = React.useState(false);
@@ -59,7 +64,7 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
     },
   });
 
-  const { register, handleSubmit, control, formState: { errors }, watch, setValue } = form;
+  const { register, handleSubmit, control, formState: { errors, isSubmitting }, watch, setValue } = form;
   const descriptionValue = watch('description');
 
   React.useEffect(() => {
@@ -68,10 +73,35 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
     }
   }, [suggestedCategory, setValue]);
 
+  const mutation = useMutation({
+    mutationFn: (newTransaction: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'>) => {
+      if (!user) throw new Error("User not authenticated");
+      return addTransaction(user.uid, newTransaction);
+    },
+    onSuccess: () => {
+      toast({
+        title: `Transaction ${initialData ? 'updated' : 'added'}!`,
+        description: `Successfully recorded transaction.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
+      form.reset();
+      setSuggestedCategory(null);
+      setShowAllCategories(false);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error saving transaction",
+        description: error.message || "Could not save transaction. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+
   const handleDescriptionBlur = async () => {
-    if (descriptionValue && descriptionValue.trim().length > 2) {
+    if (descriptionValue && descriptionValue.trim().length > 2 && !form.getValues('categoryId')) { // Only suggest if category is not already set
       setIsAISuggesting(true);
-      setSuggestedCategory(null); // Reset previous suggestion
+      setSuggestedCategory(null); 
       try {
         const aiInput: CategorizeTransactionInput = {
           description: descriptionValue,
@@ -87,39 +117,39 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
         }
       } catch (error) {
         console.error("AI categorization error:", error);
-        toast({
-          title: "AI Error",
-          description: "Could not get category suggestion.",
-          variant: "destructive",
-        });
+        // Optionally show a less intrusive error or log it
       } finally {
         setIsAISuggesting(false);
       }
     }
   };
   
-
   const onSubmit = (data: TransactionFormValues) => {
-    console.log('Transaction data:', data);
-    // Here you would typically send the data to your backend/Firebase
-    toast({
-      title: `Transaction ${initialData ? 'updated' : 'added'}!`,
-      description: `${data.type.charAt(0).toUpperCase() + data.type.slice(1)} of $${data.amount} for ${data.description}.`,
-    });
-    form.reset();
-    setSuggestedCategory(null);
-    setShowAllCategories(false);
+    if (!user) {
+      toast({ title: "Authentication Error", description: "You must be logged in to add a transaction.", variant: "destructive" });
+      return;
+    }
+    const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
+        ...data,
+        date: data.date.toISOString(), // Convert Date to ISO string
+        // photoUrl and other fields if handled
+    };
+    mutation.mutate(transactionDataToSave);
   };
   
   const currentCategories = React.useMemo(() => {
-    if (showAllCategories) return CATEGORY_SUGGESTIONS;
-    if (suggestedCategory && !CATEGORY_SUGGESTIONS.includes(suggestedCategory)) {
-      return [suggestedCategory, ...CATEGORY_SUGGESTIONS.slice(0,4)];
+    let categories = [...CATEGORY_SUGGESTIONS];
+    if (suggestedCategory && !categories.includes(suggestedCategory)) {
+      categories = [suggestedCategory, ...categories];
     }
+    if (showAllCategories) return categories;
+    
     if (suggestedCategory) {
-      return [suggestedCategory, ...CATEGORY_SUGGESTIONS.filter(c => c !== suggestedCategory).slice(0,4)];
+        // Ensure suggestedCategory is first, then take next 4 unique ones
+        const uniqueTop = [suggestedCategory, ...categories.filter(c => c !== suggestedCategory)];
+        return uniqueTop.slice(0,5);
     }
-    return CATEGORY_SUGGESTIONS.slice(0,5);
+    return categories.slice(0,5);
   }, [suggestedCategory, showAllCategories]);
 
 
@@ -131,14 +161,13 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Transaction Type */}
             <div>
               <Label htmlFor="type">Type</Label>
               <Controller
                 name="type"
                 control={control}
                 render={({ field }) => (
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isSubmitting || mutation.isPending}>
                     <SelectTrigger id="type">
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
@@ -151,15 +180,13 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
               />
             </div>
 
-            {/* Amount */}
             <div>
               <Label htmlFor="amount">Amount</Label>
-              <Input id="amount" type="number" step="0.01" {...register('amount')} placeholder="0.00" />
+              <Input id="amount" type="number" step="0.01" {...register('amount')} placeholder="0.00" disabled={isSubmitting || mutation.isPending} />
               {errors.amount && <p className="text-sm text-destructive mt-1">{errors.amount.message}</p>}
             </div>
           </div>
 
-          {/* Date */}
           <div>
             <Label htmlFor="date">Date</Label>
             <Controller
@@ -174,6 +201,7 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                             "w-full justify-start text-left font-normal",
                             !field.value && "text-muted-foreground"
                         )}
+                        disabled={isSubmitting || mutation.isPending}
                         >
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
@@ -185,6 +213,7 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                         selected={field.value}
                         onSelect={field.onChange}
                         initialFocus
+                        disabled={isSubmitting || mutation.isPending}
                         />
                     </PopoverContent>
                     </Popover>
@@ -193,7 +222,6 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
             {errors.date && <p className="text-sm text-destructive mt-1">{errors.date.message}</p>}
           </div>
           
-          {/* Description */}
           <div>
             <Label htmlFor="description">Description</Label>
             <Textarea
@@ -201,12 +229,12 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
               {...register('description')}
               placeholder="e.g., Groceries, Salary, Dinner"
               onBlur={handleDescriptionBlur}
+              disabled={isSubmitting || mutation.isPending}
             />
             {errors.description && <p className="text-sm text-destructive mt-1">{errors.description.message}</p>}
              {isAISuggesting && <p className="text-sm text-muted-foreground mt-1 flex items-center"><Zap className="w-4 h-4 mr-1 animate-pulse" />Suggesting category...</p>}
           </div>
 
-          {/* Category */}
           <div>
             <Label htmlFor="categoryId">Category</Label>
              <div className="flex items-center gap-2">
@@ -214,14 +242,18 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                     name="categoryId"
                     control={control}
                     render={({ field }) => (
-                    <Select onValueChange={(value) => { field.onChange(value); setSuggestedCategory(value); }} value={field.value}>
+                    <Select 
+                        onValueChange={(value) => { field.onChange(value); if(value !== suggestedCategory) setSuggestedCategory(null);}} 
+                        value={field.value}
+                        disabled={isSubmitting || mutation.isPending}
+                    >
                         <SelectTrigger id="categoryId" className="flex-grow">
                         <SelectValue placeholder="Select category" />
                         </SelectTrigger>
                         <SelectContent>
                         {currentCategories.map((cat) => (
                             <SelectItem key={cat} value={cat}>
-                            {cat}{cat === suggestedCategory && !showAllCategories && " (AI ✨)"}
+                            {cat}{cat === suggestedCategory && !CATEGORY_SUGGESTIONS.includes(cat) && " (New)"}{cat === suggestedCategory && CATEGORY_SUGGESTIONS.includes(cat) && !showAllCategories && " (AI ✨)"}
                             </SelectItem>
                         ))}
                         {!showAllCategories && CATEGORY_SUGGESTIONS.length > 5 && (
@@ -238,39 +270,34 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
             {errors.categoryId && <p className="text-sm text-destructive mt-1">{errors.categoryId.message}</p>}
           </div>
 
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Payment Method */}
             <div>
               <Label htmlFor="paymentMethod">Payment Method (Optional)</Label>
-              <Input id="paymentMethod" {...register('paymentMethod')} placeholder="e.g., Credit Card, Cash" />
+              <Input id="paymentMethod" {...register('paymentMethod')} placeholder="e.g., Credit Card, Cash" disabled={isSubmitting || mutation.isPending} />
             </div>
 
-            {/* Location */}
             <div>
               <Label htmlFor="location">Location (Optional)</Label>
               <div className="flex items-center gap-2">
-                <Input id="location" {...register('location')} placeholder="e.g., Starbucks Downtown" className="flex-grow"/>
-                <Button type="button" variant="outline" size="icon" aria-label="Tag location">
+                <Input id="location" {...register('location')} placeholder="e.g., Starbucks Downtown" className="flex-grow" disabled={isSubmitting || mutation.isPending}/>
+                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled={isSubmitting || mutation.isPending}>
                     <MapPin className="h-4 w-4"/>
                 </Button>
               </div>
             </div>
           </div>
           
-          {/* Attach Photo - Basic File Input */}
           <div>
             <Label htmlFor="photo">Attach Receipt (Optional)</Label>
             <div className="flex items-center gap-2">
-                <Input id="photo" type="file" className="flex-grow" accept="image/*" />
+                <Input id="photo" type="file" className="flex-grow" accept="image/*" disabled={isSubmitting || mutation.isPending} />
                 <Paperclip className="h-5 w-5 text-muted-foreground" />
             </div>
-            {/* errors.photo && <p className="text-sm text-destructive mt-1">{errors.photo.message}</p> */}
           </div>
 
           <div className="flex justify-end pt-4">
-            <Button type="submit" className="w-full sm:w-auto" disabled={isAISuggesting}>
-              {isAISuggesting ? 'Processing...' : (initialData ? 'Save Changes' : 'Add Transaction')}
+            <Button type="submit" className="w-full sm:w-auto" disabled={isSubmitting || mutation.isPending || isAISuggesting}>
+              {mutation.isPending || isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</> : (initialData ? 'Save Changes' : 'Add Transaction')}
             </Button>
           </div>
         </form>

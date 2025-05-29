@@ -1,59 +1,82 @@
+
 'use client';
 
-import * as _React from 'react'; // Use _React to avoid conflict if React is globally available
+import * as React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit3, Trash2, Filter } from "lucide-react";
+import { MoreHorizontal, Edit3, Trash2, Loader2 } from "lucide-react";
 import type { Transaction } from "@/types";
 import { format, parseISO } from "date-fns";
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { useAuth } from '@/contexts/AuthContext';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { deleteTransaction } from '@/lib/firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+
 
 interface TransactionsTableProps {
   transactions: Transaction[];
 }
 
-const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_"; // Special value for "All Categories"
+const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_";
 
 export default function TransactionsTable({ transactions: initialTransactions }: TransactionsTableProps) {
-  const [transactions, setTransactions] = _React.useState(initialTransactions);
-  const [filterDate, setFilterDate] = _React.useState('');
-  const [filterCategory, setFilterCategory] = _React.useState(''); // This will be "" for "All Categories"
-  const [searchTerm, setSearchTerm] = _React.useState('');
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
 
+  const [filterDate, setFilterDate] = React.useState('');
+  const [filterCategory, setFilterCategory] = React.useState(ALL_CATEGORIES_VALUE);
+  const [searchTerm, setSearchTerm] = React.useState('');
+  const [isDeletingId, setIsDeletingId] = React.useState<string | null>(null);
+
+
+  const deleteMutation = useMutation({
+    mutationFn: (transactionId: string) => {
+      if (!user) throw new Error("User not authenticated");
+      setIsDeletingId(transactionId);
+      return deleteTransaction(user.uid, transactionId);
+    },
+    onSuccess: (_, transactionId) => {
+      toast({ title: "Transaction Deleted", description: "Transaction successfully removed." });
+      queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // For dashboard updates
+      // Potentially invalidate budget queries if currentSpent needs recalculation
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Deleting", description: error.message || "Could not delete transaction.", variant: "destructive" });
+    },
+    onSettled: () => {
+      setIsDeletingId(null);
+    }
+  });
 
   const handleDelete = (id: string) => {
-    // Implement actual delete logic here
-    console.log("Deleting transaction:", id);
-    setTransactions(transactions.filter(t => t.id !== id));
+    deleteMutation.mutate(id);
   };
   
   const handleEdit = (id: string) => {
-    // Implement actual edit logic here (e.g., navigate to edit page or open modal)
+    // Navigate to an edit page or open an edit modal
+    // For now, this is a placeholder
+    toast({ title: "Edit Action", description: `Edit for transaction ID: ${id} (Not implemented yet).`});
     console.log("Editing transaction:", id);
   };
 
-  const handleCategoryFilterChange = (selectedValue: string) => {
-    if (selectedValue === ALL_CATEGORIES_VALUE) {
-      setFilterCategory(""); // Set to empty string for actual filtering logic
-    } else {
-      setFilterCategory(selectedValue);
-    }
-  };
-
-  const filteredTransactions = _React.useMemo(() => {
-    return transactions
+  const filteredTransactions = React.useMemo(() => {
+    return initialTransactions
       .filter(transaction => {
         const transactionDate = format(parseISO(transaction.date), 'yyyy-MM-dd');
         return filterDate ? transactionDate === filterDate : true;
       })
-      .filter(transaction => filterCategory ? transaction.categoryId === filterCategory : true) // filterCategory="" means no category filter
+      .filter(transaction => (filterCategory === ALL_CATEGORIES_VALUE) ? true : transaction.categoryId === filterCategory)
       .filter(transaction => transaction.description.toLowerCase().includes(searchTerm.toLowerCase()));
-  }, [transactions, filterDate, filterCategory, searchTerm]);
+  }, [initialTransactions, filterDate, filterCategory, searchTerm]);
 
-  const uniqueCategories = _React.useMemo(() => {
+  const uniqueCategories = React.useMemo(() => {
     const categories = new Set(initialTransactions.map(t => t.categoryId));
     return Array.from(categories);
   }, [initialTransactions]);
@@ -76,8 +99,8 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                 className="max-w-xs"
             />
             <Select 
-              value={filterCategory === "" ? ALL_CATEGORIES_VALUE : filterCategory} 
-              onValueChange={handleCategoryFilterChange}
+              value={filterCategory} 
+              onValueChange={setFilterCategory}
             >
                 <SelectTrigger className="max-w-xs">
                     <SelectValue placeholder="Filter by category" />
@@ -89,7 +112,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                     ))}
                 </SelectContent>
             </Select>
-             <Button variant="ghost" onClick={() => {setSearchTerm(''); setFilterDate(''); setFilterCategory('');}}>
+             <Button variant="ghost" onClick={() => {setSearchTerm(''); setFilterDate(''); setFilterCategory(ALL_CATEGORIES_VALUE);}}>
                 Clear Filters
             </Button>
         </div>
@@ -126,6 +149,9 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                     {transaction.type === 'income' ? '+' : '-'}${transaction.amount.toFixed(2)}
                   </TableCell>
                   <TableCell className="text-center">
+                    {isDeletingId === transaction.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                    ) : (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="h-8 w-8 p-0">
@@ -138,11 +164,33 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                         <DropdownMenuItem onClick={() => handleEdit(transaction.id)}>
                           <Edit3 className="mr-2 h-4 w-4" /> Edit
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleDelete(transaction.id)} className="text-red-600 focus:text-red-600 focus:bg-red-50">
-                          <Trash2 className="mr-2 h-4 w-4" /> Delete
-                        </DropdownMenuItem>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button variant="ghost" className="w-full justify-start text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive px-2 py-1.5 relative">
+                              <Trash2 className="mr-2 h-4 w-4" /> Delete
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                This action cannot be undone. This will permanently delete the transaction.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() => handleDelete(transaction.id)}
+                                className="bg-destructive hover:bg-destructive/90"
+                              >
+                                Delete
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       </DropdownMenuContent>
                     </DropdownMenu>
+                    )}
                   </TableCell>
                 </TableRow>
               ))
