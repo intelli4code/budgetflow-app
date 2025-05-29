@@ -86,6 +86,8 @@ export interface AppearanceSettings {
 export interface UserSettings {
   notifications: NotificationSettings;
   appearance?: AppearanceSettings;
+  currency?: string; // e.g., 'USD', 'EUR', 'GBP'
   updatedAt?: string; // ISO string for when settings were last updated
   // other settings can be added here
 }
+

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2 } from "lucide-react";
+import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -19,7 +19,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
-import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory } from '@/lib/firebase/firestore';
+import { SUPPORTED_CURRENCIES } from '@/lib/constants'; // Import SUPPORTED_CURRENCIES
+import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory, updateUserCurrencySetting } from '@/lib/firebase/firestore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface NavLinkProps {
@@ -71,6 +72,8 @@ export default function SettingsPage() {
   const [budgetAlerts, setBudgetAlerts] = React.useState(true);
   const [billReminders, setBillReminders] = React.useState(false);
   const [dailySummary, setDailySummary] = React.useState(true);
+  const [selectedCurrency, setSelectedCurrency] = React.useState('USD');
+
 
   React.useEffect(() => {
     if (user?.displayName) {
@@ -88,10 +91,18 @@ export default function SettingsPage() {
     enabled: !!user && !authLoading,
     onSuccess: (data) => {
       console.log('[SettingsPage] User settings fetched:', data);
-      if (data?.notifications) {
-        setBudgetAlerts(data.notifications.budgetAlerts);
-        setBillReminders(data.notifications.billReminders);
-        setDailySummary(data.notifications.dailySummary);
+      if (data) {
+        if (data.notifications) {
+            setBudgetAlerts(data.notifications.budgetAlerts);
+            setBillReminders(data.notifications.billReminders);
+            setDailySummary(data.notifications.dailySummary);
+        }
+        if (data.currency) {
+            setSelectedCurrency(data.currency);
+        }
+        if (data.appearance?.theme) {
+            // Theme is handled by useTheme hook, but we could sync from DB if needed
+        }
       }
     },
     onError: (err) => {
@@ -99,6 +110,12 @@ export default function SettingsPage() {
     }
   });
   const settingsError = settingsErrorRaw as Error & { code?: string; message?: string; } | null;
+
+  React.useEffect(() => {
+    if (userSettings?.currency) {
+      setSelectedCurrency(userSettings.currency);
+    }
+  }, [userSettings?.currency]);
 
 
   const { data: categories, isLoading: categoriesLoading, error: categoriesErrorRaw } = useQuery<Category[], Error & { code?: string }>({
@@ -143,6 +160,20 @@ export default function SettingsPage() {
     },
     onError: (error: Error) => {
       toast({ title: "Error Saving Preferences", description: error.message || "Could not save notification preferences.", variant: "destructive" });
+    },
+  });
+  
+  const currencyMutation = useMutation({
+    mutationFn: async (newCurrency: string) => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      await updateUserCurrencySetting(user.uid, newCurrency);
+    },
+    onSuccess: (_, newCurrency) => {
+      toast({ title: "Currency Saved", description: `Currency preference updated to ${newCurrency}.` });
+      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Saving Currency", description: error.message || "Could not save currency preference.", variant: "destructive" });
     },
   });
 
@@ -199,6 +230,15 @@ export default function SettingsPage() {
   
   const handleSaveAppearance = () => {
      toast({ title: "Appearance Updated", description: `Theme preference saved (${theme}).` });
+     // Future: Could save theme to userSettings in Firestore here if cross-device sync is desired
+  };
+
+  const handleSaveCurrency = () => {
+    if (selectedCurrency !== (userSettings?.currency || 'USD')) {
+      currencyMutation.mutate(selectedCurrency);
+    } else {
+      toast({ title: "Currency Unchanged", description: "No changes to save.", variant: "default" });
+    }
   };
 
   const handleAddCategory = (event: React.FormEvent<HTMLFormElement>) => {
@@ -225,7 +265,7 @@ export default function SettingsPage() {
 
   if (authLoading) {
     return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading user information...</p>
       </div>
@@ -234,7 +274,7 @@ export default function SettingsPage() {
 
   if (!user) {
     return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center py-10">
+      <div className="container mx-auto px-4 py-10 text-center sm:px-6 lg:px-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <p className="text-muted-foreground mt-6">Please log in to access settings.</p>
         <Button asChild className="mt-4">
@@ -246,7 +286,7 @@ export default function SettingsPage() {
 
   if (settingsLoading || categoriesLoading) {
     return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading settings data...</p>
         {settingsLoading && <p className="text-sm text-muted-foreground">Fetching user preferences...</p>}
@@ -257,7 +297,7 @@ export default function SettingsPage() {
 
   if (settingsError) {
     return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+      <div className="container mx-auto space-y-8 px-4 py-6 sm:px-6 lg:px-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -265,8 +305,8 @@ export default function SettingsPage() {
           <AlertDescription>
             {settingsError.message || 'An unknown error occurred.'}
             {settingsError.code && ` (Code: ${settingsError.code})`}
-            {settingsError.message?.includes('permissions') && " Please check Firestore security rules. If the error is a 500, check Firebase status and data integrity."}
-             {settingsError.message?.includes('500') && " A server error occurred. Please check Firebase status or your Firestore data for inconsistencies."}
+            {settingsError.message?.includes('permissions') && " Please check Firestore security rules."}
+            {settingsError.message?.includes('500') && " A server error occurred. Please check Firebase status or your Firestore data for inconsistencies."}
           </AlertDescription>
         </Alert>
       </div>
@@ -275,7 +315,7 @@ export default function SettingsPage() {
 
   if (categoriesError) {
     return (
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+      <div className="container mx-auto space-y-8 px-4 py-6 sm:px-6 lg:px-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -283,7 +323,7 @@ export default function SettingsPage() {
           <AlertDescription>
             {categoriesError.message || 'An unknown error occurred.'}
             {categoriesError.code && ` (Code: ${categoriesError.code})`}
-            {categoriesError.message?.includes('permissions') && " Please check Firestore security rules. If the error is a 500, check Firebase status and data integrity."}
+            {categoriesError.message?.includes('permissions') && " Please check Firestore security rules."}
             {categoriesError.message?.includes('500') && " A server error occurred. Please check Firebase status or your Firestore data for inconsistencies."}
           </AlertDescription>
         </Alert>
@@ -295,7 +335,7 @@ export default function SettingsPage() {
   const incomeCategories = categories?.filter(c => c.type === 'income') || [];
 
   return (
-    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+    <div className="container mx-auto space-y-8 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
 
       <div className="grid gap-8 md:grid-cols-3">
@@ -305,6 +345,7 @@ export default function SettingsPage() {
             <SettingsNavLink href="#profile" icon={UserCircle} label="Profile" />
             <SettingsNavLink href="#notifications" icon={Bell} label="Notifications" />
             <SettingsNavLink href="#appearance" icon={Palette} label="Appearance" />
+            <SettingsNavLink href="#currency" icon={DollarSign} label="Currency" />
             <SettingsNavLink href="#categories" icon={ListPlus} label="Categories" />
             <SettingsNavLink href="#accounts" icon={CreditCard} label="Accounts" />
             <SettingsNavLink href="#security" icon={Lock} label="Security" />
@@ -405,7 +446,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div>
                 <Label className="mb-2 block">Theme</Label>
-                <RadioGroup value={theme} onValueChange={handleThemeChange} className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
+                <RadioGroup value={theme} onValueChange={handleThemeChange} className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-4">
                   <div>
                     <RadioGroupItem value="light" id="light" className="peer sr-only" />
                     <Label htmlFor="light" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer">
@@ -431,6 +472,41 @@ export default function SettingsPage() {
                 <Button onClick={handleSaveAppearance} className="w-full sm:w-auto"><Save className="mr-2 h-4 w-4" />Save Appearance</Button>
             </CardFooter>
           </Card>
+
+          <Card id="currency" className="shadow-lg scroll-mt-20">
+            <CardHeader>
+              <CardTitle className="flex items-center"><DollarSign className="mr-2 h-5 w-5 text-primary" />Currency Settings</CardTitle>
+              <CardDescription>Set your preferred currency for the application display.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                <Label htmlFor="currencySelect">Select Currency</Label>
+                <Select
+                  value={selectedCurrency}
+                  onValueChange={setSelectedCurrency}
+                  disabled={currencyMutation.isPending || settingsLoading}
+                >
+                  <SelectTrigger id="currencySelect" className="w-full sm:w-1/2">
+                    <SelectValue placeholder="Select your currency" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SUPPORTED_CURRENCIES.map((curr) => (
+                      <SelectItem key={curr.code} value={curr.code}>
+                        {curr.name} ({curr.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                 {userSettings?.currency !== selectedCurrency && <p className="text-xs text-muted-foreground">Current setting: {userSettings?.currency || 'USD'}</p>}
+              </div>
+            </CardContent>
+            <CardFooter>
+              <Button onClick={handleSaveCurrency} disabled={currencyMutation.isPending || settingsLoading} className="w-full sm:w-auto">
+                {currencyMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save Currency
+              </Button>
+            </CardFooter>
+          </Card>
           
           <Card id="categories" className="shadow-lg scroll-mt-20">
             <CardHeader>
@@ -438,7 +514,7 @@ export default function SettingsPage() {
               <CardDescription>Add, view, or delete your income and expense categories.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row sm:items-end gap-2 mb-6">
+              <form onSubmit={handleAddCategory} className="flex flex-col gap-2 mb-6 sm:flex-row sm:items-end">
                 <div className="flex-grow">
                   <Label htmlFor="newCategoryName">New Category Name</Label>
                   <Input 
@@ -572,8 +648,8 @@ export default function SettingsPage() {
                     Add an extra layer of security to your account.
                   </span>
                 </Label>
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 border rounded-md">
-                    <div className="flex items-center mb-2 sm:mb-0">
+                <div className="flex flex-col items-start gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center">
                         <ShieldCheck className="mr-2 h-5 w-5 text-green-500"/> 
                         <span>2FA Status: Not Configured</span>
                     </div>
@@ -592,5 +668,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-
-    

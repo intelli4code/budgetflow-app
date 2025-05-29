@@ -28,16 +28,13 @@ const safeToISOString = (dateInput: any, fieldName: string, docId: string): stri
     return dateInput.toDate().toISOString();
   }
 
-  // Check for serverTimestamp sentinel; though typically resolved on read.
-  // This equality check for serverTimestamp() might not be perfectly reliable
-  // as it creates a new sentinel. A more robust check for FieldValue sentinel types is complex.
-  // However, new Date(serverTimestamp()) would result in Invalid Date.
-  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function' && dateInput.isEqual(serverTimestamp())) {
-     // This is a generic check for FieldValue types. serverTimestamp() is one of them.
-     // It's highly unlikely to get a raw sentinel on read from Firestore SDK.
-     // If it happens, it implies the data wasn't fully committed or resolved.
-     console.warn(`[FirestoreUtils] Firestore FieldValue (serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}'. This is unusual on read. Using current time as fallback.`);
-     return new Date().toISOString(); // Fallback to current time or epoch
+  // Check for serverTimestamp sentinel
+  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function') {
+    // This is a generic check for FieldValue types. serverTimestamp() is one of them.
+    // If it's a serverTimestamp, it means the data hasn't been resolved by the server yet for this client.
+    // This scenario is rare on reads but good to handle defensively.
+    console.warn(`[FirestoreUtils] Firestore FieldValue (potentially serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}'. This is unusual on read. Using current time as fallback.`);
+    return new Date().toISOString(); // Fallback to current time or epoch
   }
   
   if (dateInput === null || dateInput === undefined) {
@@ -46,20 +43,17 @@ const safeToISOString = (dateInput: any, fieldName: string, docId: string): stri
   }
 
   let date: Date;
-  // Attempt to create a Date object from various input types
   if (typeof dateInput === 'string' || typeof dateInput === 'number') {
     date = new Date(dateInput);
   } else if (typeof dateInput.toDate === 'function') { 
-    // For objects that have a toDate method but are not Timestamps (e.g. from other libraries)
     try {
       date = dateInput.toDate();
-      if (!(date instanceof Date)) date = new Date(NaN); // Ensure toDate() returned a Date
+      if (!(date instanceof Date)) date = new Date(NaN);
     } catch (e) {
       console.warn(`[FirestoreUtils] Error calling .toDate() on field '${fieldName}' for doc ID '${docId}'. Input:`, dateInput, `Error:`, e);
-      date = new Date(NaN); // if toDate() throws
+      date = new Date(NaN);
     }
   } else if (typeof dateInput === 'object' && 'seconds' in dateInput && 'nanoseconds' in dateInput) {
-    // Handle plain objects that look like Firestore Timestamps (e.g., after JSON serialization/deserialization)
     try {
         date = new Timestamp(dateInput.seconds, dateInput.nanoseconds).toDate();
     } catch (e) {
@@ -67,8 +61,6 @@ const safeToISOString = (dateInput: any, fieldName: string, docId: string): stri
         date = new Date(NaN);
     }
   } else {
-    // If it's an object we don't recognize or any other type, try new Date directly
-    // This will likely result in Invalid Date if `dateInput` is a complex object.
     console.warn(`[FirestoreUtils] Unrecognized date format for field '${fieldName}' in doc ID '${docId}'. Input:`, dateInput, `Type: ${typeof dateInput}. Attempting direct new Date().`);
     date = new Date(dateInput);
   }
@@ -134,7 +126,7 @@ export async function getTransactions(userId: string): Promise<Transaction[]> {
     return querySnapshot.docs.map(docSnapshot => transactionFromFirestore(docSnapshot));
   } catch (error) {
     console.error(`[Firestore] Error getting transactions for userId ${userId}:`, error);
-    // Check for specific Firebase error codes if needed
+    
     if ((error as any).code === 'permission-denied') {
         console.error("[Firestore] Permission denied while fetching transactions. Check Firestore rules.");
     }
@@ -378,11 +370,25 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
       const settingsData: UserSettings = {
         notifications: data.notifications || { budgetAlerts: true, billReminders: false, dailySummary: true }, 
         appearance: data.appearance, 
+        currency: data.currency || 'USD', // Default to USD if not set
         updatedAt: data.updatedAt ? safeToISOString(data.updatedAt, 'updatedAt', docSnap.id) : undefined,
       };
       return settingsData;
     }
-    return null;
+    // If no settings document exists, create a default one.
+    const defaultSettings: UserSettings = {
+      notifications: { budgetAlerts: true, billReminders: false, dailySummary: true },
+      appearance: { theme: 'system' },
+      currency: 'USD',
+      updatedAt: new Date().toISOString(),
+    };
+    await setDoc(docRef, { 
+      ...defaultSettings, 
+      updatedAt: serverTimestamp() // Store server timestamp on creation
+    });
+    // Return the default settings (with updatedAt as a fresh ISO string for the client)
+    return { ...defaultSettings, updatedAt: new Date(defaultSettings.updatedAt!).toISOString() };
+
   } catch (error) {
     console.error("[Firestore] Error getting user settings: ", error);
     throw error;
@@ -396,6 +402,18 @@ export async function updateUserNotificationSettings(userId: string, notificatio
     await setDoc(settingsDocRef, { notifications: notificationSettings, updatedAt: serverTimestamp() }, { merge: true });
   } catch (error) {
     console.error("[Firestore] Error updating notification settings: ", error);
+    throw error;
+  }
+}
+
+export async function updateUserCurrencySetting(userId: string, currency: string): Promise<void> {
+  if (!userId) throw new Error('User ID is required to update currency setting.');
+  if (!currency) throw new Error('Currency code is required.');
+  try {
+    const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
+    await setDoc(settingsDocRef, { currency: currency, updatedAt: serverTimestamp() }, { merge: true });
+  } catch (error) {
+    console.error("[Firestore] Error updating currency setting: ", error);
     throw error;
   }
 }
