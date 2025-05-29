@@ -1,6 +1,6 @@
 
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, ListChecks, Target, BarChart3, Settings } from 'lucide-react'; // Receipt removed as it was not used
+import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download } from 'lucide-react'; // Added Download
 
 export interface NavItem {
   label: string;
@@ -14,6 +14,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Budgets', href: '/budgets', icon: Target },
   { label: 'Analysis', href: '/analysis', icon: BarChart3 },
   { label: 'Settings', href: '/settings', icon: Settings },
+  { label: 'Export', href: '/export', icon: Download }, // Added Export item
 ];
 
 export const APP_NAME = 'BudgetFlow';
@@ -29,6 +30,5 @@ export const SUPPORTED_CURRENCIES = [
   { code: 'CAD', name: 'Canadian Dollar', symbol: 'CA$' },
   { code: 'AUD', name: 'Australian Dollar', symbol: 'A$' },
   { code: 'INR', name: 'Indian Rupee', symbol: '₹' },
-  { code: 'PKR', name: 'Pakistani Rupee', symbol: '₨' }, // Added PKR
+  { code: 'PKR', name: 'Pakistani Rupee', symbol: '₨' },
 ];
-
