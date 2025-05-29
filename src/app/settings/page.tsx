@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Added import
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
@@ -82,16 +82,20 @@ export default function SettingsPage() {
     queryKey: ['userSettings', user?.uid],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve(null);
+      console.log('[SettingsPage] Fetching user settings for user:', user.uid);
       return getUserSettings(user.uid);
     },
     enabled: !!user && !authLoading,
     onSuccess: (data) => {
+      console.log('[SettingsPage] User settings fetched:', data);
       if (data?.notifications) {
         setBudgetAlerts(data.notifications.budgetAlerts);
         setBillReminders(data.notifications.billReminders);
         setDailySummary(data.notifications.dailySummary);
       }
-      // Appearance settings are handled by useTheme hook and localStorage
+    },
+    onError: (err) => {
+        console.error('[SettingsPage] Error fetching user settings:', err);
     }
   });
 
@@ -99,9 +103,16 @@ export default function SettingsPage() {
     queryKey: ['userCategories', user?.uid],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
+      console.log('[SettingsPage] Fetching categories for user:', user.uid);
       return getUserCategories(user.uid);
     },
     enabled: !!user && !authLoading,
+    onSuccess: (data) => {
+        console.log('[SettingsPage] Categories fetched:', data);
+    },
+    onError: (err) => {
+        console.error('[SettingsPage] Error fetching categories:', err);
+    }
   });
 
   const profileMutation = useMutation({
@@ -180,49 +191,90 @@ export default function SettingsPage() {
   
   const handleThemeChange = (value: string) => {
     setTheme(value as 'light' | 'dark' | 'system');
-    // Toasting here might be redundant if the effect is immediately visible
-    // toast({ title: "Appearance Updated", description: `Theme set to ${value}.`});
   };
   
   const handleSaveAppearance = () => {
      toast({ title: "Appearance Updated", description: `Theme preference saved (${theme}).` });
-     // Actual theme change is handled by useTheme and localStorage immediately
   };
-
 
   const handleAddCategory = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!newCategoryName.trim()) {
-      toast({ title: "Category Error", description: "Category name cannot be empty.", variant = "destructive" });
+      toast({ title: "Category Error", description: "Category name cannot be empty.", variant: "destructive" });
       return;
     }
     addCategoryMutation.mutate({ name: newCategoryName.trim(), type: newCategoryType });
   };
 
   const handleComingSoon = (featureName: string) => {
-    toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant = "default" });
+    toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant: "default" });
   };
   
-  const isLoading = authLoading || (settingsLoading && !!user) || (categoriesLoading && !!user);
+  console.log('[SettingsPage] Component Render Cycle State:');
+  console.log('  Auth Loading:', authLoading);
+  console.log('  User Exists:', !!user);
+  console.log('  User Settings Loading:', settingsLoading);
+  console.log('  User Settings Error:', settingsError?.message || 'null');
+  console.log('  Categories Loading:', categoriesLoading);
+  console.log('  Categories Error:', categoriesError?.message || 'null');
+  // console.log('  User Settings Data:', userSettings); // Potentially large object
+  // console.log('  Categories Data:', categories); // Potentially large array
 
 
-  if (isLoading) {
+  if (authLoading) {
     return (
-      <div className="container mx-auto space-y-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
-        <p className="text-muted-foreground mt-4">Loading settings...</p>
+        <p className="text-muted-foreground mt-4">Loading user information...</p>
       </div>
     );
   }
 
-  if (settingsError || categoriesError) {
-     return (
+  if (!user) {
+    return (
+      <div className="container mx-auto text-center py-10">
+        <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
+        <p className="text-muted-foreground mt-6">Please log in to access settings.</p>
+        <Button asChild className="mt-4">
+          <Link href="/login">Go to Login</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  // User is authenticated, now check data loading for settings and categories
+  if (settingsLoading || categoriesLoading) {
+    return (
+      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="text-muted-foreground mt-4">Loading settings data...</p>
+        {settingsLoading && <p className="text-sm text-muted-foreground">Fetching user preferences...</p>}
+        {categoriesLoading && <p className="text-sm text-muted-foreground">Fetching categories...</p>}
+      </div>
+    );
+  }
+
+  if (settingsError) {
+    return (
       <div className="container mx-auto space-y-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Error loading settings data</AlertTitle>
-            <AlertDescription>{settingsError?.message || categoriesError?.message}</AlertDescription>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Error loading user settings</AlertTitle>
+          <AlertDescription>{settingsError.message}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
+  if (categoriesError) {
+    return (
+      <div className="container mx-auto space-y-8">
+        <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Error loading categories</AlertTitle>
+          <AlertDescription>{categoriesError.message}</AlertDescription>
         </Alert>
       </div>
     );
@@ -407,81 +459,83 @@ export default function SettingsPage() {
                 </Button>
               </form>
 
-              {categoriesLoading && <div className="text-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /> <p>Loading categories...</p></div>}
-              {categoriesError && <p className="text-destructive">Error loading categories: {categoriesError.message}</p>}
+              {/* This explicit check for categoriesLoading and categoriesError was inside the main (settingsLoading || categoriesLoading) block before,
+                  which is incorrect if settings load fine but categories have an issue.
+                  Now it's independent after the main data loading checks.
+              */}
+              {/* {categoriesLoading && <div className="text-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /> <p>Loading categories...</p></div>}
+              {categoriesError && <p className="text-destructive">Error loading categories: {categoriesError.message}</p>} */}
               
-              {!categoriesLoading && !categoriesError && (
-                <>
-                  <div className="space-y-4">
-                    <div>
-                      <h4 className="font-semibold mb-2 text-lg">Expense Categories</h4>
-                      {expenseCategories.length > 0 ? (
-                        <ul className="space-y-2">
-                          {expenseCategories.map(cat => (
-                            <li key={cat.id} className="flex justify-between items-center p-2 border rounded-md">
-                              <span>{cat.name}</span>
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" disabled={deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id}>
-                                    {deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4"/>}
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle>Delete Category "{cat.name}"?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                      This action cannot be undone. Transactions using this category will not be automatically reassigned.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => deleteCategoryMutation.mutate(cat.id)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="text-muted-foreground">No expense categories yet.</p>}
-                    </div>
-                    <Separator />
-                    <div>
-                      <h4 className="font-semibold mb-2 text-lg">Income Categories</h4>
-                      {incomeCategories.length > 0 ? (
-                        <ul className="space-y-2">
-                          {incomeCategories.map(cat => (
-                            <li key={cat.id} className="flex justify-between items-center p-2 border rounded-md">
-                              <span>{cat.name}</span>
-                               <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" disabled={deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id}>
-                                   {deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4"/>}
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle>Delete Category "{cat.name}"?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                      This action cannot be undone. Transactions using this category will not be automatically reassigned.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => deleteCategoryMutation.mutate(cat.id)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="text-muted-foreground">No income categories yet.</p>}
-                    </div>
+              <>
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="font-semibold mb-2 text-lg">Expense Categories</h4>
+                    {expenseCategories.length > 0 ? (
+                      <ul className="space-y-2">
+                        {expenseCategories.map(cat => (
+                          <li key={cat.id} className="flex justify-between items-center p-2 border rounded-md">
+                            <span>{cat.name}</span>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" disabled={deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id}>
+                                  {deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4"/>}
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete Category "{cat.name}"?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    This action cannot be undone. Transactions using this category will not be automatically reassigned.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction onClick={() => deleteCategoryMutation.mutate(cat.id)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="text-muted-foreground">No expense categories yet.</p>}
                   </div>
-                  {(!expenseCategories.length && !incomeCategories.length && !categoriesLoading) && (
-                     <p className="text-muted-foreground text-center mt-4">You haven't added any categories. Add some to get started!</p>
-                  )}
-                </>
-              )}
+                  <Separator />
+                  <div>
+                    <h4 className="font-semibold mb-2 text-lg">Income Categories</h4>
+                    {incomeCategories.length > 0 ? (
+                      <ul className="space-y-2">
+                        {incomeCategories.map(cat => (
+                          <li key={cat.id} className="flex justify-between items-center p-2 border rounded-md">
+                            <span>{cat.name}</span>
+                              <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" disabled={deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id}>
+                                  {deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4"/>}
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete Category "{cat.name}"?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    This action cannot be undone. Transactions using this category will not be automatically reassigned.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction onClick={() => deleteCategoryMutation.mutate(cat.id)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="text-muted-foreground">No income categories yet.</p>}
+                  </div>
+                </div>
+                {(!expenseCategories.length && !incomeCategories.length && !categoriesLoading) && ( // Ensure categoriesLoading is also false here
+                    <p className="text-muted-foreground text-center mt-4">You haven't added any categories. Add some to get started!</p>
+                )}
+              </>
             </CardContent>
           </Card>
 
@@ -534,5 +588,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-
-    
