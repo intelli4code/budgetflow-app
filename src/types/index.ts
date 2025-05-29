@@ -40,7 +40,7 @@ export interface Budget {
   name: string;
   categoryId?: string | null; // This will store the category NAME for now
   amountBudgeted: number;
-  currentSpent: number; 
+  currentSpent: number;
   startDate: string; // ISO string
   endDate?: string | null; // ISO string
   type: BudgetType;
@@ -85,6 +85,7 @@ export interface AppearanceSettings {
 
 export interface UserSettings {
   notifications: NotificationSettings;
-  appearance?: AppearanceSettings; 
+  appearance?: AppearanceSettings;
+  updatedAt?: string; // ISO string for when settings were last updated
   // other settings can be added here
 }
