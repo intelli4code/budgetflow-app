@@ -27,24 +27,51 @@ export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const [budgetProgress, setBudgetProgress] = React.useState(0);
   
+  if (user && !authLoading) {
+    console.log('[DashboardPage] User is authenticated. UID for queries:', user.uid);
+  }
+
   const { data: transactions, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
     queryKey: ['transactions', user?.uid, { limit: 5 }], // Add limit for dashboard query
     queryFn: async () => {
-      if (!user?.uid) return [];
-      //  The getTransactions function needs to support a limit or we fetch all and slice
-      const allTransactions = await getTransactions(user.uid);
-      return allTransactions.slice(0, 5);
+      if (!user?.uid) {
+        console.log('[DashboardPage] Transactions queryFn: No user UID, returning empty array.');
+        return [];
+      }
+      console.log(`[DashboardPage] Transactions queryFn: Fetching transactions for user ${user.uid}`);
+      try {
+        const allTransactions = await getTransactions(user.uid);
+        return allTransactions.slice(0, 5);
+      } catch (err) {
+        console.error('[DashboardPage] Transactions queryFn: Error fetching transactions:', err);
+        throw err; // Re-throw to let react-query handle it
+      }
     },
     enabled: !!user && !authLoading,
+    onError: (err) => {
+        console.error('[DashboardPage] Transactions query error (from useQuery onError):', err);
+    }
   });
 
   const { data: budgets, isLoading: budgetsLoading, error: budgetsError } = useQuery<Budget[], Error>({
     queryKey: ['budgets', user?.uid],
-    queryFn: () => {
-        if (!user?.uid) return [];
-        return getBudgets(user.uid);
+    queryFn: async () => {
+        if (!user?.uid) {
+          console.log('[DashboardPage] Budgets queryFn: No user UID, returning empty array.');
+          return [];
+        }
+        console.log(`[DashboardPage] Budgets queryFn: Fetching budgets for user ${user.uid}`);
+        try {
+            return await getBudgets(user.uid);
+        } catch (err) {
+            console.error('[DashboardPage] Budgets queryFn: Error fetching budgets:', err);
+            throw err; // Re-throw
+        }
     },
     enabled: !!user && !authLoading,
+    onError: (err) => {
+        console.error('[DashboardPage] Budgets query error (from useQuery onError):', err);
+    }
   });
 
   const recentTransactions = transactions || [];
@@ -110,12 +137,14 @@ export default function DashboardPage() {
   }
 
   if (transactionsError || budgetsError) {
+    const errorMessage = transactionsError?.message || budgetsError?.message || "Unknown error occurred.";
+    console.error(`[DashboardPage] Displaying error: ${errorMessage}`);
     return (
       <div className="container mx-auto space-y-6">
         <PageHeader title="Dashboard" description="Your financial overview at a glance." />
         <AlertTriangle className="mx-auto h-12 w-12 text-destructive mb-4" />
         <p className="text-center text-destructive">
-          Error loading dashboard data: {transactionsError?.message || budgetsError?.message}
+          Error loading dashboard data: {errorMessage}
         </p>
       </div>
     );

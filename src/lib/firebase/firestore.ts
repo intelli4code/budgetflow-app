@@ -32,16 +32,16 @@ const safeToISOString = (dateInput: any, fieldName: string, docId: string): stri
   // This equality check for serverTimestamp() might not be perfectly reliable
   // as it creates a new sentinel. A more robust check for FieldValue sentinel types is complex.
   // However, new Date(serverTimestamp()) would result in Invalid Date.
-  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function') {
+  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function' && dateInput.isEqual(serverTimestamp())) {
      // This is a generic check for FieldValue types. serverTimestamp() is one of them.
      // It's highly unlikely to get a raw sentinel on read from Firestore SDK.
      // If it happens, it implies the data wasn't fully committed or resolved.
-     console.warn(`Firestore FieldValue (e.g., serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}'. This is unusual on read. Using current time as fallback.`);
+     console.warn(`[FirestoreUtils] Firestore FieldValue (serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}'. This is unusual on read. Using current time as fallback.`);
      return new Date().toISOString(); // Fallback to current time or epoch
   }
   
   if (dateInput === null || dateInput === undefined) {
-    console.warn(`Timestamp field '${fieldName}' is missing or null for document ID '${docId}'. Defaulting to epoch.`);
+    console.warn(`[FirestoreUtils] Timestamp field '${fieldName}' is missing or null for document ID '${docId}'. Defaulting to epoch.`);
     return new Date(0).toISOString();
   }
 
@@ -55,6 +55,7 @@ const safeToISOString = (dateInput: any, fieldName: string, docId: string): stri
       date = dateInput.toDate();
       if (!(date instanceof Date)) date = new Date(NaN); // Ensure toDate() returned a Date
     } catch (e) {
+      console.warn(`[FirestoreUtils] Error calling .toDate() on field '${fieldName}' for doc ID '${docId}'. Input:`, dateInput, `Error:`, e);
       date = new Date(NaN); // if toDate() throws
     }
   } else if (typeof dateInput === 'object' && 'seconds' in dateInput && 'nanoseconds' in dateInput) {
@@ -62,16 +63,18 @@ const safeToISOString = (dateInput: any, fieldName: string, docId: string): stri
     try {
         date = new Timestamp(dateInput.seconds, dateInput.nanoseconds).toDate();
     } catch (e) {
+        console.warn(`[FirestoreUtils] Error converting plain object to Timestamp for field '${fieldName}' for doc ID '${docId}'. Input:`, dateInput, `Error:`, e);
         date = new Date(NaN);
     }
   } else {
     // If it's an object we don't recognize or any other type, try new Date directly
     // This will likely result in Invalid Date if `dateInput` is a complex object.
+    console.warn(`[FirestoreUtils] Unrecognized date format for field '${fieldName}' in doc ID '${docId}'. Input:`, dateInput, `Type: ${typeof dateInput}. Attempting direct new Date().`);
     date = new Date(dateInput);
   }
 
   if (isNaN(date.getTime())) {
-    console.warn(`Invalid date encountered for field '${fieldName}' in document ID '${docId}'. Input:`, dateInput, `Type: ${typeof dateInput}. Defaulting to epoch.`);
+    console.warn(`[FirestoreUtils] Invalid date encountered for field '${fieldName}' in document ID '${docId}'. Input:`, dateInput, `Type: ${typeof dateInput}. Defaulting to epoch.`);
     return new Date(0).toISOString();
   }
   return date.toISOString();
@@ -116,19 +119,25 @@ export async function addTransaction(userId: string, transactionData: Omit<Fires
     const docRef = await addDoc(collection(db, 'users', userId, 'transactions'), dataToSave);
     return docRef.id;
   } catch (error) {
-    console.error("Error adding transaction: ", error);
+    console.error("[Firestore] Error adding transaction: ", error);
     throw error;
   }
 }
 
 export async function getTransactions(userId: string): Promise<Transaction[]> {
   if (!userId) throw new Error('User ID is required to get transactions.');
+  console.log(`[Firestore] getTransactions called for userId: ${userId}`);
   try {
     const q = query(collection(db, 'users', userId, 'transactions'), orderBy('date', 'desc'));
     const querySnapshot = await getDocs(q);
+    console.log(`[Firestore] getTransactions for userId ${userId}: Found ${querySnapshot.docs.length} documents.`);
     return querySnapshot.docs.map(docSnapshot => transactionFromFirestore(docSnapshot));
   } catch (error) {
-    console.error("Error getting transactions: ", error);
+    console.error(`[Firestore] Error getting transactions for userId ${userId}:`, error);
+    // Check for specific Firebase error codes if needed
+    if ((error as any).code === 'permission-denied') {
+        console.error("[Firestore] Permission denied while fetching transactions. Check Firestore rules.");
+    }
     throw error;
   }
 }
@@ -144,7 +153,7 @@ export async function getTransactionById(userId: string, transactionId: string):
       return null;
     }
   } catch (error) {
-    console.error("Error getting transaction by ID: ", error);
+    console.error("[Firestore] Error getting transaction by ID: ", error);
     throw error;
   }
 }
@@ -171,7 +180,7 @@ export async function updateTransaction(userId: string, transactionId: string, t
 
     await updateDoc(docRef, updateData);
   } catch (error) {
-    console.error("Error updating transaction: ", error);
+    console.error("[Firestore] Error updating transaction: ", error);
     throw error;
   }
 }
@@ -187,8 +196,9 @@ export async function deleteTransaction(userId: string, transactionId: string): 
     if (transactionToDelete?.photoUrl) {
       await deleteReceiptImage(transactionToDelete.photoUrl);
     }
-  } catch (error) {
-    console.error("Error deleting transaction: ", error);
+  } catch (error)
+{
+    console.error("[Firestore] Error deleting transaction: ", error);
     throw error;
   }
 }
@@ -232,19 +242,24 @@ export async function addBudget(userId: string, budgetData: Omit<FirestoreBudget
     const docRef = await addDoc(collection(db, 'users', userId, 'budgets'), dataToSave);
     return docRef.id;
   } catch (error) {
-    console.error("Error adding budget: ", error);
+    console.error("[Firestore] Error adding budget: ", error);
     throw error;
   }
 }
 
 export async function getBudgets(userId: string): Promise<Budget[]> {
   if (!userId) throw new Error('User ID is required to get budgets.');
+  console.log(`[Firestore] getBudgets called for userId: ${userId}`);
   try {
     const q = query(collection(db, 'users', userId, 'budgets'), orderBy('createdAt', 'desc'));
     const querySnapshot = await getDocs(q);
+    console.log(`[Firestore] getBudgets for userId ${userId}: Found ${querySnapshot.docs.length} documents.`);
     return querySnapshot.docs.map(docSnapshot => budgetFromFirestore(docSnapshot));
   } catch (error) {
-    console.error("Error getting budgets: ", error);
+    console.error(`[Firestore] Error getting budgets for userId ${userId}:`, error);
+    if ((error as any).code === 'permission-denied') {
+        console.error("[Firestore] Permission denied while fetching budgets. Check Firestore rules.");
+    }
     throw error;
   }
 }
@@ -265,7 +280,7 @@ export async function updateBudget(userId: string, budgetId: string, budgetData:
     }
     await updateDoc(docRef, updateData);
   } catch (error) {
-    console.error("Error updating budget: ", error);
+    console.error("[Firestore] Error updating budget: ", error);
     throw error;
   }
 }
@@ -277,7 +292,7 @@ export async function deleteBudget(userId: string, budgetId: string): Promise<vo
     await deleteDoc(docRef);
   } catch (error)
 {
-    console.error("Error deleting budget: ", error);
+    console.error("[Firestore] Error deleting budget: ", error);
     throw error;
   }
 }
@@ -320,7 +335,7 @@ export async function addCategory(userId: string, categoryData: NewCategoryData)
     const docRef = await addDoc(collection(db, 'users', userId, 'categories'), dataToSave);
     return docRef.id;
   } catch (error) {
-    console.error("Error adding category: ", error);
+    console.error("[Firestore] Error adding category: ", error);
     throw error;
   }
 }
@@ -332,7 +347,7 @@ export async function getUserCategories(userId: string): Promise<Category[]> {
     const querySnapshot = await getDocs(q);
     return querySnapshot.docs.map(docSnapshot => categoryFromFirestore(docSnapshot));
   } catch (error) {
-    console.error("Error getting user categories: ", error);
+    console.error("[Firestore] Error getting user categories: ", error);
     throw error;
   }
 }
@@ -343,7 +358,7 @@ export async function deleteCategory(userId: string, categoryId: string): Promis
     const docRef = doc(db, 'users', userId, 'categories', categoryId);
     await deleteDoc(docRef);
   } catch (error) {
-    console.error("Error deleting category: ", error);
+    console.error("[Firestore] Error deleting category: ", error);
     throw error;
   }
 }
@@ -369,7 +384,7 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
     }
     return null;
   } catch (error) {
-    console.error("Error getting user settings: ", error);
+    console.error("[Firestore] Error getting user settings: ", error);
     throw error;
   }
 }
@@ -380,7 +395,7 @@ export async function updateUserNotificationSettings(userId: string, notificatio
     const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
     await setDoc(settingsDocRef, { notifications: notificationSettings, updatedAt: serverTimestamp() }, { merge: true });
   } catch (error) {
-    console.error("Error updating notification settings: ", error);
+    console.error("[Firestore] Error updating notification settings: ", error);
     throw error;
   }
 }
