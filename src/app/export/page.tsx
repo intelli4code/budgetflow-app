@@ -16,10 +16,11 @@ import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
-import ReportPreviewCard from '@/components/export/ReportPreviewCard'; // New component
+import ReportPreviewCard from '@/components/export/ReportPreviewCard';
+import DetailedTransactionsReport from '@/components/export/DetailedTransactionsReport'; // New import
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { format, parseISO } from 'date-fns'; // Added parseISO import
+import { format, parseISO } from 'date-fns';
 
 
 // Placeholder for DatePickerWithRange component
@@ -71,7 +72,8 @@ export default function ExportPage() {
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
   const [isGenerating, setIsGenerating] = React.useState(false);
 
-  const reportPreviewRef = React.useRef<HTMLDivElement>(null);
+  const summaryReportRef = React.useRef<HTMLDivElement>(null);
+  const detailedReportRef = React.useRef<HTMLDivElement>(null); // Ref for detailed report
 
   const { data: transactionsData, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
     queryKey: ['transactions', user?.uid, 'allForExport'],
@@ -81,6 +83,17 @@ export default function ExportPage() {
     },
     enabled: !!user && !authLoading,
   });
+
+  const filteredTransactions = React.useMemo(() => {
+    if (!transactionsData || !dateRange || !dateRange.from || !dateRange.to) {
+      return transactionsData || []; 
+    }
+    return transactionsData.filter(t => {
+      const transactionDate = parseISO(t.date);
+      return transactionDate >= dateRange.from! && transactionDate <= dateRange.to!;
+    });
+  }, [transactionsData, dateRange]);
+
 
   const handleGenerateReport = async () => {
     if (!user) {
@@ -97,72 +110,67 @@ export default function ExportPage() {
     }
 
     setIsGenerating(true);
+    const reportTypeName = exportType === 'summary' ? 'Summary Report' : 'Detailed Transactions Report';
     toast({
-      title: "Generating Report...",
-      description: `Exporting ${exportType} as ${fileFormat.toUpperCase()} for the selected period.`,
+      title: `Generating ${reportTypeName}...`,
+      description: `Exporting as ${fileFormat.toUpperCase()} for the selected period.`,
     });
 
-    if (exportType === 'transactions') {
-        toast({
-            title: "Feature Under Development",
-            description: "Exporting detailed transactions is not yet implemented. Please select 'Income & Expense Summary'.",
-            variant: "default",
-            duration: 5000,
-        });
+    const safeDate = format(new Date(), 'yyyy-MM-dd');
+    const fileNameBase = `BudgetFlow_${exportType === 'summary' ? 'Summary' : 'Transactions'}_${safeDate}`;
+    
+    let captureRef: React.RefObject<HTMLDivElement> | null = null;
+    if (exportType === 'summary') {
+      captureRef = summaryReportRef;
+    } else if (exportType === 'transactions') {
+      captureRef = detailedReportRef;
+    }
+
+    if (!captureRef || !captureRef.current || !transactionsData) {
+        toast({ title: "Error", description: "Could not prepare report for capture or transaction data missing.", variant: "destructive" });
         setIsGenerating(false);
         return;
     }
-
-    if (!reportPreviewRef.current || !transactionsData) {
-        toast({ title: "Error", description: "Could not prepare report preview or transaction data missing.", variant: "destructive" });
-        setIsGenerating(false);
-        return;
+    
+    // Ensure content is rendered before capture for detailed report
+    if (exportType === 'transactions') {
+        await new Promise(resolve => setTimeout(resolve, 100)); // Small delay to help with rendering
     }
 
     try {
-        const canvas = await html2canvas(reportPreviewRef.current, {
-            scale: 2, // Increase scale for better resolution
-            useCORS: true, // If images are from other domains
-            backgroundColor: '#ffffff', // Ensure a white background for transparency issues
+        const canvas = await html2canvas(captureRef.current, {
+            scale: exportType === 'summary' ? 2 : 1.5, // Use higher scale for summary, slightly less for potentially long tables
+            useCORS: true,
+            backgroundColor: '#ffffff', 
+            windowWidth: exportType === 'transactions' ? 1200 : undefined, // Wider viewport for tables
+            width: exportType === 'transactions' ? captureRef.current.scrollWidth : undefined,
+            height: exportType === 'transactions' ? captureRef.current.scrollHeight : undefined,
         });
         const imgData = canvas.toDataURL('image/png');
-        const safeDate = format(new Date(), 'yyyy-MM-dd');
-        const fileNameBase = `BudgetFlow_Summary_${safeDate}`;
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
             link.download = `${fileNameBase}.png`;
             link.href = imgData;
             link.click();
-            toast({ title: "Report Generated", description: "PNG downloaded successfully.", variant: "default" });
+            toast({ title: "Report Generated", description: `${reportTypeName} (PNG) downloaded.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
-                orientation: 'portrait',
-                unit: 'px', // Use pixels for easier mapping from canvas
-                format: [canvas.width, canvas.height] // Set PDF page size to canvas size
+                orientation: canvas.width > canvas.height ? 'landscape' : 'portrait',
+                unit: 'px',
+                format: [canvas.width, canvas.height]
             });
             pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
             pdf.save(`${fileNameBase}.pdf`);
-            toast({ title: "Report Generated", description: "PDF downloaded successfully.", variant: "default" });
+            toast({ title: "Report Generated", description: `${reportTypeName} (PDF) downloaded.`, variant: "default" });
         }
     } catch (err) {
         console.error("Error generating report:", err);
-        toast({ title: "Export Error", description: "Failed to generate report. Check console for details.", variant: "destructive" });
+        toast({ title: "Export Error", description: `Failed to generate ${reportTypeName}. Check console for details.`, variant: "destructive" });
     } finally {
         setIsGenerating(false);
     }
   };
-
-  // Filter transactions based on dateRange for the preview card
-  const transactionsForPreview = React.useMemo(() => {
-    if (!transactionsData || !dateRange || !dateRange.from || !dateRange.to) {
-      return transactionsData || []; // Return all if no range, or data if range is not set
-    }
-    return transactionsData.filter(t => {
-      const transactionDate = parseISO(t.date);
-      return transactionDate >= dateRange.from! && transactionDate <= dateRange.to!;
-    });
-  }, [transactionsData, dateRange]);
 
 
   if (authLoading || (transactionsLoading && user)) {
@@ -261,21 +269,35 @@ export default function ExportPage() {
             </Button>
           </div>
 
+          {/* Hidden div for capturing summary report */}
+          <div className="absolute -left-[9999px] -top-[9999px]" aria-hidden="true">
+            <div ref={summaryReportRef}>
+              {exportType === 'summary' && transactionsData && (
+                <ReportPreviewCard transactions={filteredTransactions} dateRange={dateRange} currency={currency} />
+              )}
+            </div>
+             <div ref={detailedReportRef}>
+              {exportType === 'transactions' && transactionsData && (
+                 <DetailedTransactionsReport transactions={filteredTransactions} currency={currency} dateRange={dateRange} />
+              )}
+            </div>
+          </div>
+          
+          {/* Visible Preview for Summary Report Only */}
           {exportType === 'summary' && transactionsData && (
             <div className="mt-6 border-t pt-6">
                 <h3 className="text-lg font-semibold mb-2 text-muted-foreground">Report Preview:</h3>
-                {/* This div will be captured by html2canvas. It's styled to be visually separate. */}
-                <div id="report-preview-content" ref={reportPreviewRef} className="bg-card p-0 rounded-lg ">
-                    <ReportPreviewCard transactions={transactionsForPreview} dateRange={dateRange} currency={currency} />
+                <div id="report-preview-content" className="bg-card p-0 rounded-lg ">
+                    <ReportPreviewCard transactions={filteredTransactions} dateRange={dateRange} currency={currency} />
                 </div>
             </div>
            )}
 
+
           <div className="text-sm text-muted-foreground pt-2 flex items-start">
             <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
             <span>
-              Note: Export for 'Detailed Transactions' is under development.
-              Summary export quality may vary by browser.
+              Note: Export quality may vary by browser. For very long detailed reports, PDF format is recommended.
             </span>
           </div>
         </CardContent>
