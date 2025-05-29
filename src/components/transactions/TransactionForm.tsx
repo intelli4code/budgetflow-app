@@ -19,10 +19,10 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
 import type { PastTransaction, Transaction, FirestoreTransactionData } from '@/types';
-import { CATEGORY_SUGGESTIONS } from '@/lib/constants';
+import { CATEGORY_SUGGESTIONS, MAX_FILE_SIZE_BYTES } from '@/lib/constants'; // Import MAX_FILE_SIZE_BYTES from constants
 import { useAuth } from '@/contexts/AuthContext';
 import { addTransaction, updateTransaction } from '@/lib/firebase/firestore';
-import { uploadReceiptImage, deleteReceiptImage, MAX_FILE_SIZE_BYTES } from '@/lib/firebase/storage';
+import { uploadReceiptImage, deleteReceiptImage } from '@/lib/firebase/storage'; // MAX_FILE_SIZE_BYTES removed from here
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation'; // For redirecting after save
 import Image from 'next/image';
@@ -395,7 +395,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
           </div>
           
           <div>
-            <Label htmlFor="photo">Attach Receipt (Image, Max 10MB)</Label>
+            <Label htmlFor="photo">Attach Receipt (Image, Max {MAX_FILE_SIZE_BYTES / (1024*1024)}MB)</Label>
             <div className="flex items-center gap-2">
                 <Input id="photo" type="file" className="flex-grow" accept="image/*" onChange={handleFileChange} ref={fileInputRef} disabled={isProcessing} />
                 <Paperclip className="h-5 w-5 text-muted-foreground" />

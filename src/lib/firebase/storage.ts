@@ -3,9 +3,10 @@
 import { storage } from '@/lib/firebase/config';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { v4 as uuidv4 } from 'uuid';
+import { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB } from '@/lib/constants'; // Import from constants
 
-const MAX_FILE_SIZE_MB = 10;
-export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+// const MAX_FILE_SIZE_MB = 10; // Moved to constants.ts
+// export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024; // Moved to constants.ts
 
 export async function uploadReceiptImage(userId: string, file: File): Promise<string> {
   if (!userId) throw new Error('User ID is required for upload.');
