@@ -4,7 +4,7 @@ import PageHeader from "@/components/shared/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line } from 'recharts';
-import *_React from 'react'; // Ensure React is imported
+import * as _React from 'react'; // Ensure React is imported
 
 // Mock Data for Charts
 const spendingByCategoryData = [

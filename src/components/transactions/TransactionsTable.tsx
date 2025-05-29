@@ -1,6 +1,6 @@
 'use client';
 
-import *_React from 'react'; // Use _React to avoid conflict if React is globally available
+import * as _React from 'react'; // Use _React to avoid conflict if React is globally available
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
