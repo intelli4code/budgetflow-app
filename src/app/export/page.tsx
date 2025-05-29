@@ -11,16 +11,17 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, FileText, Image as ImageIcon } from 'lucide-react';
+import { AlertTriangle, Loader2, FileText, Image as ImageIcon, BarChart2 } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import ReportPreviewCard from '@/components/export/ReportPreviewCard';
-import DetailedTransactionsReport from '@/components/export/DetailedTransactionsReport'; // New import
+import DetailedTransactionsReport from '@/components/export/DetailedTransactionsReport';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format, parseISO } from 'date-fns';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 
 // Placeholder for DatePickerWithRange component
@@ -63,17 +64,22 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
   );
 };
 
+type ExportReportType = 'transactions' | 'summary';
+type TransactionFilterType = 'all' | 'income' | 'expense';
+type ExportStyleTemplate = 'modern' | 'simpleLight';
+
 
 export default function ExportPage() {
   const { user, loading: authLoading, currency } = useAuth();
   const { toast } = useToast();
-  const [exportType, setExportType] = React.useState<'transactions' | 'summary'>('summary');
+  const [reportType, setReportType] = React.useState<ExportReportType>('summary');
   const [fileFormat, setFileFormat] = React.useState<'pdf' | 'png'>('pdf');
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
   const [isGenerating, setIsGenerating] = React.useState(false);
+  const [transactionFilter, setTransactionFilter] = React.useState<TransactionFilterType>('all');
+  const [exportStyle, setExportStyle] = React.useState<ExportStyleTemplate>('modern');
 
-  const summaryReportRef = React.useRef<HTMLDivElement>(null);
-  const detailedReportRef = React.useRef<HTMLDivElement>(null); // Ref for detailed report
+  const reportCaptureRef = React.useRef<HTMLDivElement>(null);
 
   const { data: transactionsData, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
     queryKey: ['transactions', user?.uid, 'allForExport'],
@@ -84,15 +90,26 @@ export default function ExportPage() {
     enabled: !!user && !authLoading,
   });
 
-  const filteredTransactions = React.useMemo(() => {
-    if (!transactionsData || !dateRange || !dateRange.from || !dateRange.to) {
-      return transactionsData || []; 
+  const transactionsForReport = React.useMemo(() => {
+    if (!transactionsData) return [];
+    let filtered = transactionsData;
+
+    if (dateRange && dateRange.from && dateRange.to) {
+      filtered = filtered.filter(t => {
+        const transactionDate = parseISO(t.date);
+        return transactionDate >= dateRange.from! && transactionDate <= dateRange.to!;
+      });
     }
-    return transactionsData.filter(t => {
-      const transactionDate = parseISO(t.date);
-      return transactionDate >= dateRange.from! && transactionDate <= dateRange.to!;
-    });
-  }, [transactionsData, dateRange]);
+
+    if (reportType === 'transactions') {
+      if (transactionFilter === 'income') {
+        filtered = filtered.filter(t => t.type === 'income');
+      } else if (transactionFilter === 'expense') {
+        filtered = filtered.filter(t => t.type === 'expense');
+      }
+    }
+    return filtered;
+  }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
   const handleGenerateReport = async () => {
@@ -108,43 +125,43 @@ export default function ExportPage() {
       toast({ title: "Validation Error", description: "Start date cannot be after end date.", variant: "destructive" });
       return;
     }
+     if (transactionsForReport.length === 0) {
+      toast({ title: "No Data", description: "No transactions match your criteria for the selected period.", variant: "default" });
+      return;
+    }
+
 
     setIsGenerating(true);
-    const reportTypeName = exportType === 'summary' ? 'Summary Report' : 'Detailed Transactions Report';
+    const reportTypeName = reportType === 'summary' ? 'Summary Report' : 'Detailed Transactions Report';
     toast({
       title: `Generating ${reportTypeName}...`,
-      description: `Exporting as ${fileFormat.toUpperCase()} for the selected period.`,
+      description: `Exporting as ${fileFormat.toUpperCase()} for the selected period. Style: ${exportStyle === 'modern' ? 'Modern' : 'Simple Light'}.`,
     });
 
     const safeDate = format(new Date(), 'yyyy-MM-dd');
-    const fileNameBase = `BudgetFlow_${exportType === 'summary' ? 'Summary' : 'Transactions'}_${safeDate}`;
-    
-    let captureRef: React.RefObject<HTMLDivElement> | null = null;
-    if (exportType === 'summary') {
-      captureRef = summaryReportRef;
-    } else if (exportType === 'transactions') {
-      captureRef = detailedReportRef;
+    let fileNameBase = `BudgetFlow_${reportType === 'summary' ? 'Summary' : 'Transactions'}`;
+    if (reportType === 'transactions') {
+      fileNameBase += `_${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)}`;
     }
-
-    if (!captureRef || !captureRef.current || !transactionsData) {
-        toast({ title: "Error", description: "Could not prepare report for capture or transaction data missing.", variant: "destructive" });
+    fileNameBase += `_${safeDate}`;
+    
+    if (!reportCaptureRef || !reportCaptureRef.current) {
+        toast({ title: "Error", description: "Could not prepare report for capture.", variant: "destructive" });
         setIsGenerating(false);
         return;
     }
     
-    // Ensure content is rendered before capture for detailed report
-    if (exportType === 'transactions') {
-        await new Promise(resolve => setTimeout(resolve, 100)); // Small delay to help with rendering
-    }
+    // Ensure content is rendered before capture
+    await new Promise(resolve => setTimeout(resolve, 200)); // Increased delay slightly for potentially complex renders
 
     try {
-        const canvas = await html2canvas(captureRef.current, {
-            scale: exportType === 'summary' ? 2 : 1.5, // Use higher scale for summary, slightly less for potentially long tables
+        const canvas = await html2canvas(reportCaptureRef.current, {
+            scale: reportType === 'summary' ? 2 : 1.5, 
             useCORS: true,
-            backgroundColor: '#ffffff', 
-            windowWidth: exportType === 'transactions' ? 1200 : undefined, // Wider viewport for tables
-            width: exportType === 'transactions' ? captureRef.current.scrollWidth : undefined,
-            height: exportType === 'transactions' ? captureRef.current.scrollHeight : undefined,
+            backgroundColor: exportStyle === 'modern' && reportType === 'transactions' ? '#000000' : '#ffffff',
+            windowWidth: reportType === 'transactions' ? 1200 : undefined, 
+            width: reportType === 'transactions' ? reportCaptureRef.current.scrollWidth : undefined,
+            height: reportType === 'transactions' ? reportCaptureRef.current.scrollHeight : undefined,
         });
         const imgData = canvas.toDataURL('image/png');
 
@@ -208,100 +225,148 @@ export default function ExportPage() {
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
       <PageHeader title="Export Data" description="Generate reports of your financial data." />
 
-      <Card className="shadow-lg max-w-2xl mx-auto">
-        <CardHeader>
-          <CardTitle>Export Options</CardTitle>
-          <CardDescription>Select your preferences for the data export.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2">
-            <Label>Report Type</Label>
-            <RadioGroup
-              value={exportType}
-              onValueChange={(value: 'transactions' | 'summary') => setExportType(value)}
-              className="flex flex-col sm:flex-row gap-2 sm:gap-4"
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="transactions" id="transactions" />
-                <Label htmlFor="transactions" className="font-normal cursor-pointer flex items-center">
-                  <FileText className="h-4 w-4 mr-2 text-muted-foreground" />
-                  Detailed Transactions
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="summary" id="summary" />
-                <Label htmlFor="summary" className="font-normal cursor-pointer flex items-center">
-                  <ImageIcon className="h-4 w-4 mr-2 text-muted-foreground" />
-                  Income & Expense Summary
-                </Label>
-              </div>
-            </RadioGroup>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="dateRange">Date Range</Label>
-            <DatePickerWithRangePlaceholder date={dateRange} onDateChange={setDateRange} />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="fileFormat">File Format</Label>
-            <Select value={fileFormat} onValueChange={(value: 'pdf' | 'png') => setFileFormat(value)}>
-              <SelectTrigger id="fileFormat" className="w-full sm:w-[180px]">
-                <SelectValue placeholder="Select format" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="pdf">PDF</SelectItem>
-                <SelectItem value="png">PNG</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="pt-4">
-            <Button onClick={handleGenerateReport} className="w-full sm:w-auto" disabled={isGenerating || transactionsLoading}>
-              {isGenerating ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Generating...
-                </>
-              ) : (
-                "Generate Report"
-              )}
-            </Button>
-          </div>
-
-          {/* Hidden div for capturing summary report */}
-          <div className="absolute -left-[9999px] -top-[9999px]" aria-hidden="true">
-            <div ref={summaryReportRef}>
-              {exportType === 'summary' && transactionsData && (
-                <ReportPreviewCard transactions={filteredTransactions} dateRange={dateRange} currency={currency} />
-              )}
-            </div>
-             <div ref={detailedReportRef}>
-              {exportType === 'transactions' && transactionsData && (
-                 <DetailedTransactionsReport transactions={filteredTransactions} currency={currency} dateRange={dateRange} />
-              )}
-            </div>
-          </div>
-          
-          {/* Visible Preview for Summary Report Only */}
-          {exportType === 'summary' && transactionsData && (
-            <div className="mt-6 border-t pt-6">
-                <h3 className="text-lg font-semibold mb-2 text-muted-foreground">Report Preview:</h3>
-                <div id="report-preview-content" className="bg-card p-0 rounded-lg ">
-                    <ReportPreviewCard transactions={filteredTransactions} dateRange={dateRange} currency={currency} />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <Card className="md:col-span-1 shadow-lg">
+          <CardHeader>
+            <CardTitle>Export Options</CardTitle>
+            <CardDescription>Select your preferences for the data export.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="space-y-2">
+              <Label>Report Type</Label>
+              <RadioGroup
+                value={reportType}
+                onValueChange={(value) => setReportType(value as ExportReportType)}
+                className="flex flex-col gap-2"
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="summary" id="summary" />
+                  <Label htmlFor="summary" className="font-normal cursor-pointer flex items-center">
+                    <BarChart2 className="h-4 w-4 mr-2 text-muted-foreground" />
+                    Income & Expense Summary
+                  </Label>
                 </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="transactions" id="transactions" />
+                  <Label htmlFor="transactions" className="font-normal cursor-pointer flex items-center">
+                    <FileText className="h-4 w-4 mr-2 text-muted-foreground" />
+                    Detailed Transactions
+                  </Label>
+                </div>
+              </RadioGroup>
             </div>
-           )}
 
+            {reportType === 'transactions' && (
+              <div className="space-y-2 pl-4 border-l-2 ml-2">
+                <Label>Transaction Filter</Label>
+                <RadioGroup
+                  value={transactionFilter}
+                  onValueChange={(value) => setTransactionFilter(value as TransactionFilterType)}
+                  className="flex flex-col gap-2"
+                >
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="all" id="filterAll" />
+                    <Label htmlFor="filterAll" className="font-normal cursor-pointer">All Transactions</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="income" id="filterIncome" />
+                    <Label htmlFor="filterIncome" className="font-normal cursor-pointer">Income Only</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="expense" id="filterExpense" />
+                    <Label htmlFor="filterExpense" className="font-normal cursor-pointer">Expenses Only</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+            )}
 
-          <div className="text-sm text-muted-foreground pt-2 flex items-start">
-            <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
-            <span>
-              Note: Export quality may vary by browser. For very long detailed reports, PDF format is recommended.
-            </span>
-          </div>
-        </CardContent>
-      </Card>
+            <div className="space-y-2">
+              <Label htmlFor="dateRange">Date Range</Label>
+              <DatePickerWithRangePlaceholder date={dateRange} onDateChange={setDateRange} />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="exportStyle">Export Style</Label>
+              <Select value={exportStyle} onValueChange={(value) => setExportStyle(value as ExportStyleTemplate)}>
+                <SelectTrigger id="exportStyle" className="w-full">
+                  <SelectValue placeholder="Select style" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="modern">Default Modern</SelectItem>
+                  <SelectItem value="simpleLight">Simple Light</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="fileFormat">File Format</Label>
+              <Select value={fileFormat} onValueChange={(value) => setFileFormat(value as 'pdf' | 'png')}>
+                <SelectTrigger id="fileFormat" className="w-full">
+                  <SelectValue placeholder="Select format" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pdf">PDF</SelectItem>
+                  <SelectItem value="png">PNG</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="pt-4">
+              <Button onClick={handleGenerateReport} className="w-full" disabled={isGenerating || transactionsLoading}>
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  "Generate Report"
+                )}
+              </Button>
+            </div>
+            <div className="text-sm text-muted-foreground pt-2 flex items-start">
+              <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
+              <span>
+                Note: Export quality may vary by browser. For very long detailed reports, PDF format is recommended. Complex styles might render differently.
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="md:col-span-2">
+          <Card className="shadow-lg">
+            <CardHeader>
+              <CardTitle>Report Preview</CardTitle>
+              <CardDescription>A preview of how your report will look. Styles apply to the actual export.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ScrollArea className="h-[600px] w-full border rounded-md p-1"> {/* Added ScrollArea */}
+                <div ref={reportCaptureRef} id="report-capture-content" className="bg-background p-0 rounded-lg">
+                    {reportType === 'summary' && (
+                        <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
+                    )}
+                    {reportType === 'transactions' && (
+                        <DetailedTransactionsReport transactions={transactionsForReport} currency={currency} dateRange={dateRange} styleTemplate={exportStyle} />
+                    )}
+                     {transactionsForReport.length === 0 && !transactionsLoading && (
+                        <div className="text-center py-10 text-muted-foreground">
+                            <p>No transactions match your current filter criteria for the selected period.</p>
+                            <p>Adjust your filters or date range to see a preview.</p>
+                        </div>
+                    )}
+                    {transactionsLoading && (
+                         <div className="text-center py-10 text-muted-foreground">
+                            <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary mb-2" />
+                            <p>Loading transaction data for preview...</p>
+                        </div>
+                    )}
+                </div>
+              </ScrollArea>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
+
+    
