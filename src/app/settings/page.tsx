@@ -78,7 +78,7 @@ export default function SettingsPage() {
     }
   }, [user?.displayName]);
 
-  const { data: userSettings, isLoading: settingsLoading, error: settingsError } = useQuery<UserSettings | null, Error>({
+  const { data: userSettings, isLoading: settingsLoading, error: settingsError } = useQuery<UserSettings | null, Error & { code?: string }>({
     queryKey: ['userSettings', user?.uid],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve(null);
@@ -95,11 +95,11 @@ export default function SettingsPage() {
       }
     },
     onError: (err) => {
-        console.error('[SettingsPage] Error fetching user settings:', err);
+        console.error('[SettingsPage] Error fetching user settings:', JSON.stringify(err, Object.getOwnPropertyNames(err)));
     }
   });
 
-  const { data: categories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error>({
+  const { data: categories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error & { code?: string }>({
     queryKey: ['userCategories', user?.uid],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
@@ -111,7 +111,7 @@ export default function SettingsPage() {
         console.log('[SettingsPage] Categories fetched:', data);
     },
     onError: (err) => {
-        console.error('[SettingsPage] Error fetching categories:', err);
+        console.error('[SettingsPage] Error fetching categories:', JSON.stringify(err, Object.getOwnPropertyNames(err)));
     }
   });
 
@@ -217,8 +217,6 @@ export default function SettingsPage() {
   console.log('  User Settings Error:', settingsError?.message || 'null');
   console.log('  Categories Loading:', categoriesLoading);
   console.log('  Categories Error:', categoriesError?.message || 'null');
-  // console.log('  User Settings Data:', userSettings); // Potentially large object
-  // console.log('  Categories Data:', categories); // Potentially large array
 
 
   if (authLoading) {
@@ -242,7 +240,6 @@ export default function SettingsPage() {
     );
   }
 
-  // User is authenticated, now check data loading for settings and categories
   if (settingsLoading || categoriesLoading) {
     return (
       <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
@@ -261,7 +258,11 @@ export default function SettingsPage() {
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Error loading user settings</AlertTitle>
-          <AlertDescription>{settingsError.message}</AlertDescription>
+          <AlertDescription>
+            {settingsError.message || 'An unknown error occurred.'}
+            {settingsError.code && ` (Code: ${settingsError.code})`}
+            {settingsError.message?.includes('permissions') && " Please check Firestore security rules. If the error is a 500, check Firebase status and data integrity."}
+          </AlertDescription>
         </Alert>
       </div>
     );
@@ -274,7 +275,11 @@ export default function SettingsPage() {
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Error loading categories</AlertTitle>
-          <AlertDescription>{categoriesError.message}</AlertDescription>
+          <AlertDescription>
+            {categoriesError.message || 'An unknown error occurred.'}
+            {categoriesError.code && ` (Code: ${categoriesError.code})`}
+            {categoriesError.message?.includes('permissions') && " Please check Firestore security rules. If the error is a 500, check Firebase status and data integrity."}
+          </AlertDescription>
         </Alert>
       </div>
     );
@@ -458,13 +463,6 @@ export default function SettingsPage() {
                   {addCategoryMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Add"}
                 </Button>
               </form>
-
-              {/* This explicit check for categoriesLoading and categoriesError was inside the main (settingsLoading || categoriesLoading) block before,
-                  which is incorrect if settings load fine but categories have an issue.
-                  Now it's independent after the main data loading checks.
-              */}
-              {/* {categoriesLoading && <div className="text-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /> <p>Loading categories...</p></div>}
-              {categoriesError && <p className="text-destructive">Error loading categories: {categoriesError.message}</p>} */}
               
               <>
                 <div className="space-y-4">
@@ -532,7 +530,7 @@ export default function SettingsPage() {
                     ) : <p className="text-muted-foreground">No income categories yet.</p>}
                   </div>
                 </div>
-                {(!expenseCategories.length && !incomeCategories.length && !categoriesLoading) && ( // Ensure categoriesLoading is also false here
+                {(!expenseCategories.length && !incomeCategories.length && !categoriesLoading) && (
                     <p className="text-muted-foreground text-center mt-4">You haven't added any categories. Add some to get started!</p>
                 )}
               </>
