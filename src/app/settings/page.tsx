@@ -15,9 +15,10 @@ import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"; // Added import
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
-import type { NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
+import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
 import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory } from '@/lib/firebase/firestore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -90,6 +91,7 @@ export default function SettingsPage() {
         setBillReminders(data.notifications.billReminders);
         setDailySummary(data.notifications.dailySummary);
       }
+      // Appearance settings are handled by useTheme hook and localStorage
     }
   });
 
@@ -104,7 +106,11 @@ export default function SettingsPage() {
 
   const profileMutation = useMutation({
     mutationFn: async (newName: string) => {
+      if (!user) throw new Error("User not authenticated.");
       await updateUserProfileName(newName);
+    },
+    onSuccess: () => {
+        toast({ title: "Profile Saved", description: "Your display name has been updated." });
     },
     onError: (error: Error) => {
       toast({ title: "Error Saving Profile", description: error.message || "Could not update profile.", variant: "destructive" });
@@ -174,23 +180,31 @@ export default function SettingsPage() {
   
   const handleThemeChange = (value: string) => {
     setTheme(value as 'light' | 'dark' | 'system');
-    toast({ title: "Appearance Updated", description: `Theme set to ${value}.`});
+    // Toasting here might be redundant if the effect is immediately visible
+    // toast({ title: "Appearance Updated", description: `Theme set to ${value}.`});
   };
+  
+  const handleSaveAppearance = () => {
+     toast({ title: "Appearance Updated", description: `Theme preference saved (${theme}).` });
+     // Actual theme change is handled by useTheme and localStorage immediately
+  };
+
 
   const handleAddCategory = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!newCategoryName.trim()) {
-      toast({ title: "Category Error", description: "Category name cannot be empty.", variant: "destructive" });
+      toast({ title: "Category Error", description: "Category name cannot be empty.", variant = "destructive" });
       return;
     }
     addCategoryMutation.mutate({ name: newCategoryName.trim(), type: newCategoryType });
   };
 
   const handleComingSoon = (featureName: string) => {
-    toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant: "default" });
+    toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant = "default" });
   };
   
-  const isLoading = authLoading || (settingsLoading && user) || (categoriesLoading && user);
+  const isLoading = authLoading || (settingsLoading && !!user) || (categoriesLoading && !!user);
+
 
   if (isLoading) {
     return (
@@ -311,11 +325,13 @@ export default function SettingsPage() {
                   disabled={notificationMutation.isPending}
                 />
               </div>
-              <Button type="button" onClick={handleSaveNotificationPreferences} disabled={notificationMutation.isPending}>
-                {notificationMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                Save Preferences
-              </Button>
             </CardContent>
+             <CardFooter>
+                <Button type="button" onClick={handleSaveNotificationPreferences} disabled={notificationMutation.isPending}>
+                    {notificationMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Save Preferences
+                </Button>
+            </CardFooter>
           </Card>
 
           <Card id="appearance" className="shadow-lg scroll-mt-20">
@@ -348,6 +364,9 @@ export default function SettingsPage() {
                 </RadioGroup>
               </div>
             </CardContent>
+            <CardFooter>
+                <Button onClick={handleSaveAppearance}><Save className="mr-2 h-4 w-4" />Save Appearance</Button>
+            </CardFooter>
           </Card>
           
           <Card id="categories" className="shadow-lg scroll-mt-20">
@@ -515,3 +534,5 @@ export default function SettingsPage() {
     </div>
   );
 }
+
+    
