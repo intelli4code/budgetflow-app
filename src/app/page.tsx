@@ -40,16 +40,21 @@ export default function DashboardPage() {
       }
       console.log(`[DashboardPage] Transactions queryFn: Fetching transactions for user ${user.uid}`);
       try {
-        const allTransactions = await getTransactions(user.uid);
-        return allTransactions.slice(0, 5);
+        const allTransactions = await getTransactions(user.uid); // Call Firestore service
+        console.log(`[DashboardPage] Transactions queryFn: Successfully fetched ${allTransactions.length} transactions for user ${user.uid}`);
+        return allTransactions.slice(0, 5); // Limit here after fetching all
       } catch (err) {
-        console.error('[DashboardPage] Transactions queryFn: Error fetching transactions:', err);
+        console.error(`[DashboardPage] Transactions queryFn: Error during getTransactions for user ${user.uid}:`, err);
+        // Log the full error structure
+        console.error(`[DashboardPage] Transactions queryFn: Full error object:`, JSON.stringify(err, Object.getOwnPropertyNames(err)));
         throw err; // Re-throw to let react-query handle it
       }
     },
     enabled: !!user && !authLoading,
-    onError: (err) => {
+    onError: (err: Error) => { // Explicitly type err
         console.error('[DashboardPage] Transactions query error (from useQuery onError):', err);
+        // Log the full error structure
+        console.error('[DashboardPage] Transactions query full error object (from useQuery onError):', JSON.stringify(err, Object.getOwnPropertyNames(err)));
     }
   });
 
@@ -62,15 +67,21 @@ export default function DashboardPage() {
         }
         console.log(`[DashboardPage] Budgets queryFn: Fetching budgets for user ${user.uid}`);
         try {
-            return await getBudgets(user.uid);
+            const fetchedBudgets = await getBudgets(user.uid);
+            console.log(`[DashboardPage] Budgets queryFn: Successfully fetched ${fetchedBudgets.length} budgets for user ${user.uid}`);
+            return fetchedBudgets;
         } catch (err) {
-            console.error('[DashboardPage] Budgets queryFn: Error fetching budgets:', err);
+            console.error(`[DashboardPage] Budgets queryFn: Error during getBudgets for user ${user.uid}:`, err);
+            // Log the full error structure
+            console.error(`[DashboardPage] Budgets queryFn: Full error object:`, JSON.stringify(err, Object.getOwnPropertyNames(err)));
             throw err; // Re-throw
         }
     },
     enabled: !!user && !authLoading,
-    onError: (err) => {
+    onError: (err: Error) => { // Explicitly type err
         console.error('[DashboardPage] Budgets query error (from useQuery onError):', err);
+        // Log the full error structure
+        console.error('[DashboardPage] Budgets query full error object (from useQuery onError):', JSON.stringify(err, Object.getOwnPropertyNames(err)));
     }
   });
 
@@ -137,8 +148,13 @@ export default function DashboardPage() {
   }
 
   if (transactionsError || budgetsError) {
-    const errorMessage = transactionsError?.message || budgetsError?.message || "Unknown error occurred.";
-    console.error(`[DashboardPage] Displaying error: ${errorMessage}`);
+    const errorToLog = transactionsError || budgetsError;
+    const errorMessage = errorToLog?.message || "Unknown error occurred.";
+    // Log the full error structure if it exists
+    if (errorToLog) {
+        console.error(`[DashboardPage] Displaying full error object:`, JSON.stringify(errorToLog, Object.getOwnPropertyNames(errorToLog)));
+    }
+    console.error(`[DashboardPage] Displaying error message: ${errorMessage}`);
     return (
       <div className="container mx-auto space-y-6">
         <PageHeader title="Dashboard" description="Your financial overview at a glance." />
