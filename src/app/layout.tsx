@@ -25,8 +25,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+      <body className="font-sans antialiased"> {/* Use Tailwind's font-sans, which will pick up the CSS var */}
         {/* AppShell will provide the main layout (sidebar, header) */}
         {/* It should conditionally render based on route (e.g., not on login page) */}
         {/* For now, we assume it wraps content that needs the shell */}
