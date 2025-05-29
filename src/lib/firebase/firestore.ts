@@ -24,17 +24,55 @@ import type { DocumentSnapshot } from 'firebase/firestore';
 
 // Helper to safely convert Firestore data to ISO string
 const safeToISOString = (dateInput: any, fieldName: string, docId: string): string => {
-  if (!dateInput) {
-    console.warn(`Timestamp field '${fieldName}' is missing or null for document ID '${docId}'. Defaulting to epoch.`);
-    return new Date(0).toISOString(); // Return epoch if input is null or undefined
-  }
   if (dateInput instanceof Timestamp) {
     return dateInput.toDate().toISOString();
   }
-  const date = new Date(dateInput);
+
+  // Check for serverTimestamp sentinel; though typically resolved on read.
+  // This equality check for serverTimestamp() might not be perfectly reliable
+  // as it creates a new sentinel. A more robust check for FieldValue sentinel types is complex.
+  // However, new Date(serverTimestamp()) would result in Invalid Date.
+  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function') {
+     // This is a generic check for FieldValue types. serverTimestamp() is one of them.
+     // It's highly unlikely to get a raw sentinel on read from Firestore SDK.
+     // If it happens, it implies the data wasn't fully committed or resolved.
+     console.warn(`Firestore FieldValue (e.g., serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}'. This is unusual on read. Using current time as fallback.`);
+     return new Date().toISOString(); // Fallback to current time or epoch
+  }
+  
+  if (dateInput === null || dateInput === undefined) {
+    console.warn(`Timestamp field '${fieldName}' is missing or null for document ID '${docId}'. Defaulting to epoch.`);
+    return new Date(0).toISOString();
+  }
+
+  let date: Date;
+  // Attempt to create a Date object from various input types
+  if (typeof dateInput === 'string' || typeof dateInput === 'number') {
+    date = new Date(dateInput);
+  } else if (typeof dateInput.toDate === 'function') { 
+    // For objects that have a toDate method but are not Timestamps (e.g. from other libraries)
+    try {
+      date = dateInput.toDate();
+      if (!(date instanceof Date)) date = new Date(NaN); // Ensure toDate() returned a Date
+    } catch (e) {
+      date = new Date(NaN); // if toDate() throws
+    }
+  } else if (typeof dateInput === 'object' && 'seconds' in dateInput && 'nanoseconds' in dateInput) {
+    // Handle plain objects that look like Firestore Timestamps (e.g., after JSON serialization/deserialization)
+    try {
+        date = new Timestamp(dateInput.seconds, dateInput.nanoseconds).toDate();
+    } catch (e) {
+        date = new Date(NaN);
+    }
+  } else {
+    // If it's an object we don't recognize or any other type, try new Date directly
+    // This will likely result in Invalid Date if `dateInput` is a complex object.
+    date = new Date(dateInput);
+  }
+
   if (isNaN(date.getTime())) {
-    console.warn(`Invalid date encountered for field '${fieldName}' in document ID '${docId}':`, dateInput, `. Defaulting to epoch.`);
-    return new Date(0).toISOString(); // Return epoch for invalid dates
+    console.warn(`Invalid date encountered for field '${fieldName}' in document ID '${docId}'. Input:`, dateInput, `Type: ${typeof dateInput}. Defaulting to epoch.`);
+    return new Date(0).toISOString();
   }
   return date.toISOString();
 };
@@ -101,7 +139,7 @@ export async function getTransactionById(userId: string, transactionId: string):
     const docRef = doc(db, 'users', userId, 'transactions', transactionId);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
-      return transactionFromFirestore(docSnap as DocumentSnapshot<DocumentData>); // Cast here
+      return transactionFromFirestore(docSnap as DocumentSnapshot<DocumentData>); 
     } else {
       return null;
     }
@@ -276,7 +314,7 @@ export async function addCategory(userId: string, categoryData: NewCategoryData)
       name: categoryData.name,
       type: categoryData.type,
       userId,
-      createdAt: serverTimestamp() as Timestamp, // serverTimestamp is fine here
+      createdAt: serverTimestamp() as Timestamp, 
       updatedAt: serverTimestamp() as Timestamp,
     };
     const docRef = await addDoc(collection(db, 'users', userId, 'categories'), dataToSave);
@@ -320,18 +358,15 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       const data = docSnap.data();
-      if (!data) return null; // Should not happen if docSnap.exists() is true
+      if (!data) return null; 
       
       const settingsData: UserSettings = {
-        notifications: data.notifications || { budgetAlerts: true, billReminders: false, dailySummary: true }, // Provide default if missing
-        appearance: data.appearance, // appearance can be optional
-        updatedAt: safeToISOString(data.updatedAt, 'updatedAt', docSnap.id),
+        notifications: data.notifications || { budgetAlerts: true, billReminders: false, dailySummary: true }, 
+        appearance: data.appearance, 
+        updatedAt: data.updatedAt ? safeToISOString(data.updatedAt, 'updatedAt', docSnap.id) : undefined,
       };
       return settingsData;
     }
-    // If no settings document exists, return default structure or null
-    // For now, returning null, UI should handle default states.
-    // Alternatively, create a default settings doc here if it doesn't exist.
     return null;
   } catch (error) {
     console.error("Error getting user settings: ", error);
