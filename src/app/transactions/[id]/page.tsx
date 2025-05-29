@@ -13,14 +13,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Loader2, AlertTriangle, CalendarDays, Tag, DollarSign, Type, MapPin, Edit3, ArrowLeft, Paperclip } from 'lucide-react';
-import { format } from 'date-fns';
+import { format as formatDateFns } from 'date-fns'; // Renamed to avoid conflict
 import Image from 'next/image';
+import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
 
 export default function TransactionDetailPage() {
   const params = useParams();
   const router = useRouter();
   const transactionId = params.id as string;
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, currency } = useAuth(); // Get currency
 
   const { data: transaction, isLoading, error, isError } = useQuery<Transaction | null, Error>({
     queryKey: ['transaction', user?.uid, transactionId],
@@ -111,7 +112,7 @@ export default function TransactionDetailPage() {
         <CardHeader>
           <CardTitle className="text-xl sm:text-2xl">{transaction.description}</CardTitle>
           <CardDescription>
-            {transaction.type === 'income' ? 'Income' : 'Expense'} recorded on {format(new Date(transaction.date), 'PPPp')}
+            {transaction.type === 'income' ? 'Income' : 'Expense'} recorded on {formatDateFns(new Date(transaction.date), 'PPPp')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -120,13 +121,13 @@ export default function TransactionDetailPage() {
               <DollarSign className="h-5 w-5 mr-2 text-primary" />
               <strong>Amount:</strong>
               <span className={`ml-2 font-semibold ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
-                {transaction.type === 'income' ? '+' : '-'}${transaction.amount.toFixed(2)}
+                {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount, currency)}
               </span>
             </div>
             <div className="flex items-center">
               <CalendarDays className="h-5 w-5 mr-2 text-primary" />
               <strong>Date:</strong>
-              <span className="ml-2">{format(new Date(transaction.date), 'MMMM dd, yyyy')}</span>
+              <span className="ml-2">{formatDateFns(new Date(transaction.date), 'MMMM dd, yyyy')}</span>
             </div>
             <div className="flex items-center">
               <Tag className="h-5 w-5 mr-2 text-primary" />
@@ -174,12 +175,10 @@ export default function TransactionDetailPage() {
           )}
         </CardContent>
          <CardFooter className="text-xs text-muted-foreground flex flex-col sm:flex-row sm:justify-between">
-            <p>Created: {format(new Date(transaction.createdAt), 'PPpp')}</p>
-            <p className="mt-1 sm:mt-0">Last Updated: {format(new Date(transaction.updatedAt), 'PPpp')}</p>
+            <p>Created: {formatDateFns(new Date(transaction.createdAt), 'PPpp')}</p>
+            <p className="mt-1 sm:mt-0">Last Updated: {formatDateFns(new Date(transaction.updatedAt), 'PPpp')}</p>
          </CardFooter>
       </Card>
     </div>
   );
 }
-
-    

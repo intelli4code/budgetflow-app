@@ -15,8 +15,9 @@ import { getBudgets, deleteBudget } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
 
-const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, onEdit: (budget: Budget) => void, onDelete: (id: string) => void, isDeleting: boolean }) => {
+const BudgetCard = ({ budget, onEdit, onDelete, isDeleting, currency }: { budget: Budget, onEdit: (budget: Budget) => void, onDelete: (id: string) => void, isDeleting: boolean, currency: string }) => {
   const [progress, setProgress] = React.useState(0);
   
   React.useEffect(() => {
@@ -32,7 +33,7 @@ const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, 
     progressBarColor = 'bg-destructive';
     statusIcon = <AlertTriangle className="h-5 w-5 text-destructive" />;
   } else if (isApproachingLimit) {
-    progressBarColor = 'bg-yellow-500';
+    progressBarColor = 'bg-yellow-500'; // Ensure this class exists or Tailwind purges it. If not, use a direct style or ensure it's in globals.
     statusIcon = <AlertTriangle className="h-5 w-5 text-yellow-500" />;
   }
 
@@ -55,8 +56,8 @@ const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, 
       </CardHeader>
       <CardContent>
         <div className="mb-2">
-          <span className="text-xl sm:text-2xl font-bold">${budget.currentSpent.toFixed(2)}</span>
-          <span className="text-sm text-muted-foreground"> / ${budget.amountBudgeted.toFixed(2)}</span>
+          <span className="text-xl sm:text-2xl font-bold">{formatCurrency(budget.currentSpent, currency)}</span>
+          <span className="text-sm text-muted-foreground"> / {formatCurrency(budget.amountBudgeted, currency)}</span>
         </div>
         <Progress value={Math.min(progress, 100)} className={`h-3 [&>div]:${progressBarColor}`} />
         <p className="text-xs text-muted-foreground mt-1">{progress.toFixed(0)}% used</p>
@@ -94,7 +95,7 @@ const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, 
 };
 
 export default function BudgetsPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, currency } = useAuth(); // Get currency
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -197,6 +198,7 @@ export default function BudgetsPage() {
               onEdit={handleOpenCreateModal}
               onDelete={deleteMutation.mutate}
               isDeleting={deleteMutation.isPending && deletingBudgetId === budget.id}
+              currency={currency} // Pass currency to BudgetCard
             />
           ))}
         </div>
@@ -209,5 +211,3 @@ export default function BudgetsPage() {
     </div>
   );
 }
-
-    

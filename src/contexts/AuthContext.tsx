@@ -16,15 +16,20 @@ import {
 import { auth } from '@/lib/firebase/config';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
+import type { UserSettings } from '@/types';
+import { getUserSettings } from '@/lib/firebase/firestore';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  currency: string; // Added currency
+  userSettings: UserSettings | null; // Added userSettings
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   signupWithEmail: (email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUserProfileName: (newName: string) => Promise<void>;
+  refreshUserSettings: () => Promise<void>; // Added for manual refresh
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
@@ -32,24 +37,45 @@ const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState(true);
-  const [initialAuthProcessed, setInitialAuthProcessed] = React.useState(false); // Added
+  const [initialAuthProcessed, setInitialAuthProcessed] = React.useState(false);
+  const [userSettings, setUserSettings] = React.useState<UserSettings | null>(null);
+  const [currency, setCurrency] = React.useState<string>('USD'); // Default currency
+
   const { toast } = useToast();
   const router = useRouter();
 
+  const fetchUserSettings = React.useCallback(async (currentUser: User | null) => {
+    if (currentUser) {
+      try {
+        const settings = await getUserSettings(currentUser.uid);
+        setUserSettings(settings);
+        setCurrency(settings?.currency || 'USD');
+      } catch (error) {
+        console.error("Error fetching user settings in AuthContext:", error);
+        setUserSettings(null); // Reset on error
+        setCurrency('USD'); // Fallback to default
+        // Optionally toast an error, but might be too noisy on every auth change
+      }
+    } else {
+      setUserSettings(null);
+      setCurrency('USD'); // Reset to default if no user
+    }
+  }, []);
+
   React.useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+      await fetchUserSettings(currentUser); // Fetch settings on auth change
       setLoading(false);
-      if (!initialAuthProcessed) { // Added check
+      if (!initialAuthProcessed) {
         setInitialAuthProcessed(true);
       }
     });
     return () => unsubscribe();
-  }, [initialAuthProcessed]); // Added initialAuthProcessed to dependency array
+  }, [initialAuthProcessed, fetchUserSettings]);
 
-  // Effect for showing "connected to DB" toast
   React.useEffect(() => {
-    if (initialAuthProcessed && !loading && user) { // Show only if user is logged in
+    if (initialAuthProcessed && !loading && user) {
       toast({
         title: "Connection Established",
         description: "Successfully connected and ready to go!",
@@ -57,7 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialAuthProcessed, loading, user]); // Removed toast from deps as it's stable
+  }, [initialAuthProcessed, loading, user]);
 
   const handleAuthError = (error: AuthError, context: string) => {
     console.error(`${context} error:`, error);
@@ -92,12 +118,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
+      // User state will be updated by onAuthStateChanged, which also fetches settings
       toast({ title: 'Login Successful', description: 'Welcome back!' });
       router.push('/'); 
     } catch (error) {
       handleAuthError(error as AuthError, 'logging in with Google');
     } finally {
-      setLoading(false);
+      setLoading(false); // Loading false after potential settings fetch completes via onAuthStateChanged
     }
   };
 
@@ -118,8 +145,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await createUserWithEmailAndPassword(auth, email, pass);
-      // This user object might not have displayName yet if not set during signup.
-      // It's generally better to rely on onAuthStateChanged for the user state.
       toast({ title: 'Signup Successful', description: 'Welcome to BudgetFlow!' });
       router.push('/');
     } catch (error) {
@@ -133,7 +158,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await firebaseSignOut(auth);
-      setUser(null); // Explicitly set user to null
+      setUser(null); 
+      setUserSettings(null); // Clear settings on logout
+      setCurrency('USD'); // Reset currency on logout
       toast({ title: 'Logged Out', description: 'You have been successfully logged out.' });
       router.push('/login');
     } catch (error) {
@@ -148,14 +175,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toast({ title: "Error", description: "You must be logged in to update your profile.", variant: "destructive" });
       return;
     }
-    setLoading(true); // Indicate loading during profile update
+    setLoading(true); 
     try {
       await updateProfile(auth.currentUser, { displayName: newName });
-      // Manually update the user state as onAuthStateChanged might not fire immediately for profile updates
-      // Or rely on onAuthStateChanged to update the user object naturally.
-      // For immediate feedback, create a new user object:
       const updatedUser = { ...auth.currentUser, displayName: newName } as User;
-      setUser(updatedUser);
+      setUser(updatedUser); // Update local user state immediately
       toast({ title: "Profile Updated", description: "Your display name has been updated." });
     } catch (error) {
       handleAuthError(error as AuthError, "updating profile name");
@@ -163,8 +187,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(false);
     }
   };
+  
+  const refreshUserSettings = React.useCallback(async () => {
+    if (auth.currentUser) {
+      await fetchUserSettings(auth.currentUser);
+    }
+  }, [fetchUserSettings]);
 
-  const value = { user, loading, loginWithGoogle, loginWithEmail, signupWithEmail, logout, updateUserProfileName };
+
+  const value = { user, loading, currency, userSettings, loginWithGoogle, loginWithEmail, signupWithEmail, logout, updateUserProfileName, refreshUserSettings };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

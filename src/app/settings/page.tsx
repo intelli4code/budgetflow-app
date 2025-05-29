@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
-import { SUPPORTED_CURRENCIES } from '@/lib/constants'; // Import SUPPORTED_CURRENCIES
+import { SUPPORTED_CURRENCIES } from '@/lib/constants';
 import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory, updateUserCurrencySetting } from '@/lib/firebase/firestore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -61,7 +61,7 @@ const SettingsNavLink: React.FC<NavLinkProps> = ({ href, icon: Icon, label, onCl
 
 export default function SettingsPage() {
   const { toast } = useToast();
-  const { user, updateUserProfileName, loading: authLoading } = useAuth();
+  const { user, updateUserProfileName, loading: authLoading, userSettings, currency: currentGlobalCurrency, refreshUserSettings } = useAuth(); // useAuth now provides userSettings and currency
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
 
@@ -72,7 +72,7 @@ export default function SettingsPage() {
   const [budgetAlerts, setBudgetAlerts] = React.useState(true);
   const [billReminders, setBillReminders] = React.useState(false);
   const [dailySummary, setDailySummary] = React.useState(true);
-  const [selectedCurrency, setSelectedCurrency] = React.useState('USD');
+  const [selectedCurrency, setSelectedCurrency] = React.useState(currentGlobalCurrency);
 
 
   React.useEffect(() => {
@@ -81,41 +81,21 @@ export default function SettingsPage() {
     }
   }, [user?.displayName]);
 
-  const { data: userSettings, isLoading: settingsLoading, error: settingsErrorRaw } = useQuery<UserSettings | null, Error & { code?: string }>({
-    queryKey: ['userSettings', user?.uid],
-    queryFn: () => {
-      if (!user?.uid) return Promise.resolve(null);
-      console.log('[SettingsPage] Fetching user settings for user:', user.uid);
-      return getUserSettings(user.uid);
-    },
-    enabled: !!user && !authLoading,
-    onSuccess: (data) => {
-      console.log('[SettingsPage] User settings fetched:', data);
-      if (data) {
-        if (data.notifications) {
-            setBudgetAlerts(data.notifications.budgetAlerts);
-            setBillReminders(data.notifications.billReminders);
-            setDailySummary(data.notifications.dailySummary);
-        }
-        if (data.currency) {
-            setSelectedCurrency(data.currency);
-        }
-        if (data.appearance?.theme) {
-            // Theme is handled by useTheme hook, but we could sync from DB if needed
-        }
-      }
-    },
-    onError: (err) => {
-        console.error('[SettingsPage] Error fetching user settings:', JSON.stringify(err, Object.getOwnPropertyNames(err)));
-    }
-  });
-  const settingsError = settingsErrorRaw as Error & { code?: string; message?: string; } | null;
-
+  // Use userSettings from AuthContext instead of a separate query
   React.useEffect(() => {
-    if (userSettings?.currency) {
-      setSelectedCurrency(userSettings.currency);
+    if (userSettings) {
+      if (userSettings.notifications) {
+          setBudgetAlerts(userSettings.notifications.budgetAlerts);
+          setBillReminders(userSettings.notifications.billReminders);
+          setDailySummary(userSettings.notifications.dailySummary);
+      }
+      if (userSettings.currency) {
+          setSelectedCurrency(userSettings.currency);
+      }
+    } else if (user && !authLoading) { // If user exists but settings are null (e.g. after initial load error)
+        refreshUserSettings(); // Attempt to re-fetch
     }
-  }, [userSettings?.currency]);
+  }, [userSettings, user, authLoading, refreshUserSettings]);
 
 
   const { data: categories, isLoading: categoriesLoading, error: categoriesErrorRaw } = useQuery<Category[], Error & { code?: string }>({
@@ -139,7 +119,7 @@ export default function SettingsPage() {
   const profileMutation = useMutation({
     mutationFn: async (newName: string) => {
       if (!user) throw new Error("User not authenticated.");
-      await updateUserProfileName(newName);
+      await updateUserProfileName(newName); // This now comes from AuthContext
     },
     onSuccess: () => {
         toast({ title: "Profile Saved", description: "Your display name has been updated." });
@@ -154,9 +134,10 @@ export default function SettingsPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       await updateUserNotificationSettings(user.uid, newSettings);
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast({ title: "Preferences Saved", description: "Notification preferences have been updated." });
-      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
+      await refreshUserSettings(); // Refresh settings in AuthContext
+      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] }); // Still good for other potential listeners
     },
     onError: (error: Error) => {
       toast({ title: "Error Saving Preferences", description: error.message || "Could not save notification preferences.", variant: "destructive" });
@@ -168,8 +149,9 @@ export default function SettingsPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       await updateUserCurrencySetting(user.uid, newCurrency);
     },
-    onSuccess: (_, newCurrency) => {
+    onSuccess: async (_, newCurrency) => {
       toast({ title: "Currency Saved", description: `Currency preference updated to ${newCurrency}.` });
+      await refreshUserSettings(); // Refresh settings in AuthContext
       queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
     },
     onError: (error: Error) => {
@@ -230,7 +212,6 @@ export default function SettingsPage() {
   
   const handleSaveAppearance = () => {
      toast({ title: "Appearance Updated", description: `Theme preference saved (${theme}).` });
-     // Future: Could save theme to userSettings in Firestore here if cross-device sync is desired
   };
 
   const handleSaveCurrency = () => {
@@ -257,8 +238,10 @@ export default function SettingsPage() {
   console.log('[SettingsPage] Component Render Cycle State:');
   console.log('  Auth Loading:', authLoading);
   console.log('  User Exists:', !!user);
-  console.log('  User Settings Loading:', settingsLoading);
-  console.log('  User Settings Error:', settingsError?.message || 'null');
+  // console.log('  User Settings Loading:', settingsLoading); // Replaced by userSettings from AuthContext
+  // console.log('  User Settings Error:', settingsError?.message || 'null'); // Replaced
+  console.log('  User Settings from context:', userSettings);
+  console.log('  Global Currency from context:', currentGlobalCurrency);
   console.log('  Categories Loading:', categoriesLoading);
   console.log('  Categories Error:', categoriesError?.message || 'null');
 
@@ -284,31 +267,21 @@ export default function SettingsPage() {
     );
   }
 
-  if (settingsLoading || categoriesLoading) {
+  // Check if userSettings are still loading if auth is done but settings are not yet populated
+  if (!userSettings && !authLoading) { 
     return (
       <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
-        <p className="text-muted-foreground mt-4">Loading settings data...</p>
-        {settingsLoading && <p className="text-sm text-muted-foreground">Fetching user preferences...</p>}
-        {categoriesLoading && <p className="text-sm text-muted-foreground">Fetching categories...</p>}
+        <p className="text-muted-foreground mt-4">Loading user settings...</p>
       </div>
     );
   }
 
-  if (settingsError) {
+  if (categoriesLoading) { // Keep separate check for categories loading
     return (
-      <div className="container mx-auto space-y-8 px-4 py-6 sm:px-6 lg:px-8">
-        <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
-        <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Error loading user settings</AlertTitle>
-          <AlertDescription>
-            {settingsError.message || 'An unknown error occurred.'}
-            {settingsError.code && ` (Code: ${settingsError.code})`}
-            {settingsError.message?.includes('permissions') && " Please check Firestore security rules."}
-            {settingsError.message?.includes('500') && " A server error occurred. Please check Firebase status or your Firestore data for inconsistencies."}
-          </AlertDescription>
-        </Alert>
+      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="text-muted-foreground mt-4">Loading categories...</p>
       </div>
     );
   }
@@ -484,7 +457,7 @@ export default function SettingsPage() {
                 <Select
                   value={selectedCurrency}
                   onValueChange={setSelectedCurrency}
-                  disabled={currencyMutation.isPending || settingsLoading}
+                  disabled={currencyMutation.isPending || authLoading || !userSettings}
                 >
                   <SelectTrigger id="currencySelect" className="w-full sm:w-1/2">
                     <SelectValue placeholder="Select your currency" />
@@ -501,7 +474,7 @@ export default function SettingsPage() {
               </div>
             </CardContent>
             <CardFooter>
-              <Button onClick={handleSaveCurrency} disabled={currencyMutation.isPending || settingsLoading} className="w-full sm:w-auto">
+              <Button onClick={handleSaveCurrency} disabled={currencyMutation.isPending || authLoading || !userSettings} className="w-full sm:w-auto">
                 {currencyMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 Save Currency
               </Button>

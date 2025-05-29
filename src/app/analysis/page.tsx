@@ -10,10 +10,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
-import { Loader2, AlertTriangle, BarChart3 } from 'lucide-react'; // BarChart3 added
+import { Loader2, AlertTriangle, BarChart3 } from 'lucide-react';
 import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
 
 
 const CHART_COLORS = [
@@ -22,7 +23,7 @@ const CHART_COLORS = [
 ];
 
 export default function AnalysisPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, currency } = useAuth(); // Get currency
 
   const { data: transactions, isLoading: transactionsLoading, error } = useQuery<Transaction[], Error>({
     queryKey: ['transactions', user?.uid, 'allForAnalysis'], 
@@ -135,7 +136,7 @@ export default function AnalysisPage() {
       <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
 
       <Tabs defaultValue="spendingBreakdown" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-3 sm:gap-4 mb-6">
+        <TabsList className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4 mb-6">
           <TabsTrigger className="text-xs" value="spendingBreakdown">Spending Breakdown</TabsTrigger>
           <TabsTrigger className="text-xs" value="spendingTrends">Spending Trends</TabsTrigger>
           <TabsTrigger className="text-xs" value="incomeVsExpense">Income vs. Expense</TabsTrigger>
@@ -166,7 +167,7 @@ export default function AnalysisPage() {
                       <Cell key={`cell-${index}`} fill={entry.color || '#000000'} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(value: number, name: string) => [`$${value.toFixed(2)}`, name]}/>
+                  <Tooltip formatter={(value: number, name: string) => [formatCurrency(value, currency), name]}/>
                   <Legend />
                 </PieChart>
               </ResponsiveContainer>
@@ -189,8 +190,8 @@ export default function AnalysisPage() {
                 <LineChart data={analysisData.spendingTrendData}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="month" />
-                  <YAxis tickFormatter={(value) => `$${value}`} />
-                  <Tooltip formatter={(value: number) => [`$${value.toFixed(2)}`, "Spending"]}/>
+                  <YAxis tickFormatter={(value) => formatCurrency(value, currency, {notation: 'compact'})} />
+                  <Tooltip formatter={(value: number) => [formatCurrency(value, currency), "Spending"]}/>
                   <Legend />
                   <Line type="monotone" dataKey="spending" stroke="hsl(var(--primary))" strokeWidth={2} activeDot={{ r: 6 }} />
                 </LineChart>
@@ -214,8 +215,8 @@ export default function AnalysisPage() {
                 <BarChart data={analysisData.incomeVsExpenseData}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="period" />
-                  <YAxis tickFormatter={(value) => `$${value >= 1000 ? `${value / 1000}k` : value }`} />
-                  <Tooltip formatter={(value: number, name: string) => [`$${value.toFixed(2)}`, name.charAt(0).toUpperCase() + name.slice(1)]}/>
+                  <YAxis tickFormatter={(value) => formatCurrency(value, currency, {notation: 'compact'})} />
+                  <Tooltip formatter={(value: number, name: string) => [formatCurrency(value, currency), name.charAt(0).toUpperCase() + name.slice(1)]}/>
                   <Legend />
                   <Bar dataKey="income" fill="hsl(var(--accent))" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="expense" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
@@ -231,7 +232,3 @@ export default function AnalysisPage() {
     </div>
   );
 }
-
-    
-
-  

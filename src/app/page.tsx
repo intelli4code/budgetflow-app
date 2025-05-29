@@ -6,16 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DollarSign, TrendingUp, ListFilter, PlusCircle, Loader2, AlertTriangle } from "lucide-react";
+import { DollarSign, TrendingUp, PlusCircle, Loader2, AlertTriangle } from "lucide-react"; // ListFilter removed
 import Link from "next/link";
 import PageHeader from "@/components/shared/PageHeader";
 import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from 'recharts';
 import type { Transaction, Budget } from "@/types";
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
-import { getTransactions } from '@/lib/firebase/firestore'; 
-import { getBudgets } from '@/lib/firebase/firestore'; 
-
+import { getTransactions, getBudgets } from '@/lib/firebase/firestore'; 
+import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
 
 const mockSpendingDataColors = [ 
   'hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))',
@@ -24,7 +23,7 @@ const mockSpendingDataColors = [
 
 
 export default function DashboardPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, currency } = useAuth(); // Get currency from useAuth
   const [budgetProgress, setBudgetProgress] = React.useState(0);
   
   if (user && !authLoading) {
@@ -45,16 +44,14 @@ export default function DashboardPage() {
         return allTransactions.slice(0, 5); 
       } catch (err) {
         console.error(`[DashboardPage] Transactions queryFn: Error during getTransactions for user ${user.uid}:`, err);
-        
-        console.error(`[DashboardPage] Transactions queryFn: Full error object:`, JSON.stringify(err, Object.getOwnPropertyNames(err)));
+        console.error(`[DashboardPage] Transactions queryFn: Full error object:`, JSON.stringify(err, Object.getOwnPropertyNames(err as object)));
         throw err; 
       }
     },
     enabled: !!user && !authLoading,
     onError: (err: Error) => { 
         console.error('[DashboardPage] Transactions query error (from useQuery onError):', err);
-        
-        console.error('[DashboardPage] Transactions query full error object (from useQuery onError):', JSON.stringify(err, Object.getOwnPropertyNames(err)));
+        console.error('[DashboardPage] Transactions query full error object (from useQuery onError):', JSON.stringify(err, Object.getOwnPropertyNames(err as object)));
     }
   });
 
@@ -72,16 +69,14 @@ export default function DashboardPage() {
             return fetchedBudgets;
         } catch (err) {
             console.error(`[DashboardPage] Budgets queryFn: Error during getBudgets for user ${user.uid}:`, err);
-            
-            console.error(`[DashboardPage] Budgets queryFn: Full error object:`, JSON.stringify(err, Object.getOwnPropertyNames(err)));
+            console.error(`[DashboardPage] Budgets queryFn: Full error object:`, JSON.stringify(err, Object.getOwnPropertyNames(err as object)));
             throw err; 
         }
     },
     enabled: !!user && !authLoading,
     onError: (err: Error) => { 
         console.error('[DashboardPage] Budgets query error (from useQuery onError):', err);
-        
-        console.error('[DashboardPage] Budgets query full error object (from useQuery onError):', JSON.stringify(err, Object.getOwnPropertyNames(err)));
+        console.error('[DashboardPage] Budgets query full error object (from useQuery onError):', JSON.stringify(err, Object.getOwnPropertyNames(err as object)));
     }
   });
 
@@ -152,7 +147,7 @@ export default function DashboardPage() {
     const errorMessage = errorToLog?.message || "Unknown error occurred.";
     
     if (errorToLog) {
-        console.error(`[DashboardPage] Displaying full error object:`, JSON.stringify(errorToLog, Object.getOwnPropertyNames(errorToLog)));
+        console.error(`[DashboardPage] Displaying full error object:`, JSON.stringify(errorToLog, Object.getOwnPropertyNames(errorToLog as object)));
     }
     console.error(`[DashboardPage] Displaying error: ${errorMessage}`);
     return (
@@ -179,9 +174,9 @@ export default function DashboardPage() {
             <DollarSign className="h-5 w-5 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${totalSpent.toFixed(2)}</div>
+            <div className="text-2xl font-bold">{formatCurrency(totalSpent, currency)}</div>
             <p className="text-xs text-muted-foreground">
-              {totalBudgeted > 0 ? `out of $${totalBudgeted.toFixed(2)} budgeted` : 'No budget set'}
+              {totalBudgeted > 0 ? `out of ${formatCurrency(totalBudgeted, currency)} budgeted` : 'No budget set'}
             </p>
           </CardContent>
         </Card>
@@ -210,7 +205,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className={`text-2xl font-bold ${netBalance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                ${netBalance.toFixed(2)}
+                {formatCurrency(netBalance, currency)}
             </div>
             <p className="text-xs text-muted-foreground">Based on logged transactions</p>
           </CardContent>
@@ -240,7 +235,7 @@ export default function DashboardPage() {
                         <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{transaction.description}</TableCell>
                         <TableCell className="hidden sm:table-cell">{transaction.categoryId}</TableCell>
                         <TableCell className={`text-right ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
-                          {transaction.type === 'income' ? '+' : '-'}${transaction.amount.toFixed(2)}
+                          {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount, currency)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -282,7 +277,7 @@ export default function DashboardPage() {
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(value: number, name: string) => [`$${value.toFixed(2)}`, name]}/>
+                  <Tooltip formatter={(value: number, name: string) => [formatCurrency(value, currency), name]}/>
                   <Legend />
                 </PieChart>
               </ResponsiveContainer>
@@ -304,5 +299,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-    

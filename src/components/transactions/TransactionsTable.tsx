@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, Edit3, Trash2, Loader2, Eye } from "lucide-react"; 
 import type { Transaction } from "@/types";
-import { format, parseISO } from "date-fns";
+import { format as formatDateFns, parseISO } from "date-fns"; // Renamed to avoid conflict
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import Link from 'next/link'; 
 import { useRouter } from 'next/navigation';
+import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
 
 
 interface TransactionsTableProps {
@@ -27,7 +28,7 @@ interface TransactionsTableProps {
 const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_";
 
 export default function TransactionsTable({ transactions: initialTransactions }: TransactionsTableProps) {
-  const { user } = useAuth();
+  const { user, currency } = useAuth(); // Get currency
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const router = useRouter();
@@ -70,7 +71,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const filteredTransactions = _React.useMemo(() => {
     return initialTransactions
       .filter(transaction => {
-        const transactionDate = format(parseISO(transaction.date), 'yyyy-MM-dd');
+        const transactionDate = formatDateFns(parseISO(transaction.date), 'yyyy-MM-dd');
         return filterDate ? transactionDate === filterDate : true;
       })
       .filter(transaction => (filterCategory === ALL_CATEGORIES_VALUE) ? true : transaction.categoryId === filterCategory)
@@ -134,7 +135,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
             {filteredTransactions.length > 0 ? (
               filteredTransactions.map((transaction) => (
                 <TableRow key={transaction.id}>
-                  <TableCell className="whitespace-nowrap">{format(parseISO(transaction.date), "MMM d, yyyy")}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDateFns(parseISO(transaction.date), "MMM d, yyyy")}</TableCell>
                   <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs md:max-w-sm">
                     <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary">
                         {transaction.description}
@@ -151,7 +152,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                     </Badge>
                   </TableCell>
                   <TableCell className={`text-right font-semibold whitespace-nowrap ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
-                    {transaction.type === 'income' ? '+' : '-'}${transaction.amount.toFixed(2)}
+                    {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount, currency)}
                   </TableCell>
                   <TableCell className="text-center">
                     {isDeletingId === transaction.id ? (
@@ -219,5 +220,3 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     </div>
   );
 }
-
-    
