@@ -10,7 +10,7 @@ export interface Transaction {
   description: string;
   type: TransactionType;
   paymentMethod?: string;
-  photoUrl?: string;
+  photoUrl?: string | null; // URL of the uploaded receipt image or null
   location?: string;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
@@ -22,7 +22,7 @@ export interface Category {
   name: string;
   icon?: string; // Lucide icon name or SVG path
   color?: string; // Hex color
-  type: TransactionType | 'transfer';
+  type: TransactionType | 'transfer'; // Can be income, expense, or transfer (for future use)
   isCustom: boolean;
   parentId?: string | null;
   createdAt: string; // ISO string
@@ -37,7 +37,7 @@ export interface Budget {
   name: string;
   categoryId?: string | null;
   amountBudgeted: number;
-  currentSpent: number; // Note: Automatic updates to this based on transactions are not part of this change.
+  currentSpent: number; 
   startDate: string; // ISO string
   endDate?: string | null; // ISO string
   type: BudgetType;

@@ -16,24 +16,18 @@ import {
   serverTimestamp,
   DocumentData,
   QueryDocumentSnapshot,
+  getDoc, // Added for fetching a single document
 } from 'firebase/firestore';
+import { deleteReceiptImage } from './storage'; // Import storage helper
 
 // --- Transaction Functions ---
 
-const transactionToFirestore = (transaction: FirestoreTransactionData): DocumentData => {
-  return {
-    ...transaction,
-    date: Timestamp.fromDate(new Date(transaction.date)),
-    createdAt: transaction.createdAt ? Timestamp.fromDate(new Date(transaction.createdAt)) : serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-};
-
-const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData>): Transaction => {
+const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): Transaction => {
   const data = snapshot.data();
+  if (!data) throw new Error("Transaction data not found.");
   return {
     id: snapshot.id,
-    userId: data.userId, // Ensure userId is part of the document data or derive if needed
+    userId: data.userId,
     amount: data.amount,
     date: (data.date as Timestamp).toDate().toISOString(),
     categoryId: data.categoryId,
@@ -53,15 +47,15 @@ export async function addTransaction(userId: string, transactionData: Omit<Fires
   try {
     const dataToSave: FirestoreTransactionData = {
         ...transactionData,
-        userId, // Add userId to the document data as well for easier querying if needed directly on collection group
+        userId, 
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
     };
     const docRef = await addDoc(collection(db, 'users', userId, 'transactions'), {
       ...dataToSave,
-      date: Timestamp.fromDate(new Date(dataToSave.date)), // Convert string date to Firestore Timestamp
-      createdAt: serverTimestamp(), // Use serverTimestamp for creation
-      updatedAt: serverTimestamp(), // Use serverTimestamp for initial update
+      date: Timestamp.fromDate(new Date(dataToSave.date)), 
+      createdAt: serverTimestamp(), 
+      updatedAt: serverTimestamp(), 
     });
     return docRef.id;
   } catch (error) {
@@ -82,14 +76,46 @@ export async function getTransactions(userId: string): Promise<Transaction[]> {
   }
 }
 
-export async function updateTransaction(userId: string, transactionId: string, transactionData: Partial<FirestoreTransactionData>): Promise<void> {
+export async function getTransactionById(userId: string, transactionId: string): Promise<Transaction | null> {
+  if (!userId || !transactionId) throw new Error('User ID and Transaction ID are required.');
+  try {
+    const docRef = doc(db, 'users', userId, 'transactions', transactionId);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
+      return transactionFromFirestore(docSnap as QueryDocumentSnapshot<DocumentData>); // Cast needed due to overload
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.error("Error getting transaction by ID: ", error);
+    throw error;
+  }
+}
+
+export async function updateTransaction(userId: string, transactionId: string, transactionData: Partial<FirestoreTransactionData>, oldPhotoUrl?: string | null): Promise<void> {
   if (!userId || !transactionId) throw new Error('User ID and Transaction ID are required to update a transaction.');
   try {
     const docRef = doc(db, 'users', userId, 'transactions', transactionId);
-    const updateData = { ...transactionData, updatedAt: serverTimestamp() };
+    
+    const updateData: any = { ...transactionData, updatedAt: serverTimestamp() };
     if (transactionData.date && typeof transactionData.date === 'string') {
         updateData.date = Timestamp.fromDate(new Date(transactionData.date));
     }
+
+    // Handle photo update: if a new photoUrl is provided and it's different from old, delete old one.
+    // If photoUrl is explicitly set to null/empty (meaning remove photo), delete old one.
+    if (transactionData.hasOwnProperty('photoUrl')) { // Check if photoUrl is part of the update
+      if (oldPhotoUrl && transactionData.photoUrl !== oldPhotoUrl) {
+        await deleteReceiptImage(oldPhotoUrl);
+      }
+      // If photoUrl is now null or empty, and there was an oldPhotoUrl, it implies deletion.
+      // deleteReceiptImage handles null/empty photoUrl gracefully.
+      if (!transactionData.photoUrl && oldPhotoUrl) {
+         await deleteReceiptImage(oldPhotoUrl);
+      }
+       updateData.photoUrl = transactionData.photoUrl || null; // Ensure it's null if empty
+    }
+    
     await updateDoc(docRef, updateData);
   } catch (error) {
     console.error("Error updating transaction: ", error);
@@ -100,16 +126,24 @@ export async function updateTransaction(userId: string, transactionId: string, t
 export async function deleteTransaction(userId: string, transactionId: string): Promise<void> {
   if (!userId || !transactionId) throw new Error('User ID and Transaction ID are required to delete a transaction.');
   try {
+    // First, get the transaction to check for a photoUrl
+    const transactionToDelete = await getTransactionById(userId, transactionId);
+    
     const docRef = doc(db, 'users', userId, 'transactions', transactionId);
     await deleteDoc(docRef);
-  } catch (error)
-{
+
+    // If transaction had a photo, delete it from storage
+    if (transactionToDelete?.photoUrl) {
+      await deleteReceiptImage(transactionToDelete.photoUrl);
+    }
+  } catch (error) {
     console.error("Error deleting transaction: ", error);
     throw error;
   }
 }
 
 // --- Budget Functions ---
+// (Keep existing budget functions, no changes needed for them in this step)
 
 const budgetFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData>): Budget => {
   const data = snapshot.data();
@@ -134,7 +168,7 @@ export async function addBudget(userId: string, budgetData: Omit<FirestoreBudget
     const dataToSave: FirestoreBudgetData = {
         ...budgetData,
         userId,
-        currentSpent: 0, // Initialize currentSpent to 0
+        currentSpent: 0, 
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
     };
@@ -168,7 +202,7 @@ export async function updateBudget(userId: string, budgetId: string, budgetData:
   if (!userId || !budgetId) throw new Error('User ID and Budget ID are required to update a budget.');
   try {
     const docRef = doc(db, 'users', userId, 'budgets', budgetId);
-    const updateData = { ...budgetData, updatedAt: serverTimestamp() };
+    const updateData: any = { ...budgetData, updatedAt: serverTimestamp() };
     if (budgetData.startDate && typeof budgetData.startDate === 'string') {
         updateData.startDate = Timestamp.fromDate(new Date(budgetData.startDate));
     }
@@ -194,3 +228,6 @@ export async function deleteBudget(userId: string, budgetId: string): Promise<vo
     throw error;
   }
 }
+
+// Type for Firestore DocumentSnapshot, used in getTransactionById
+import type { DocumentSnapshot } from 'firebase/firestore';

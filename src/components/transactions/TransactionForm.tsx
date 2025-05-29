@@ -10,19 +10,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Paperclip, MapPin, Zap, Loader2 } from 'lucide-react';
+import { CalendarIcon, Paperclip, MapPin, Zap, Loader2, Trash2, Image as ImageIcon } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
-import type { PastTransaction, Transaction, TransactionType, FirestoreTransactionData } from '@/types';
+import type { PastTransaction, Transaction, FirestoreTransactionData } from '@/types';
 import { CATEGORY_SUGGESTIONS } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
-import { addTransaction } from '@/lib/firebase/firestore'; // Import addTransaction
+import { addTransaction, updateTransaction } from '@/lib/firebase/firestore';
+import { uploadReceiptImage, deleteReceiptImage, MAX_FILE_SIZE_BYTES } from '@/lib/firebase/storage';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation'; // For redirecting after save
+import Image from 'next/image';
 
 
 const transactionFormSchema = z.object({
@@ -33,9 +36,15 @@ const transactionFormSchema = z.object({
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
+  photoUrl: z.string().optional().nullable(), // Can be string (URL), or null if removed
+  // We don't include the actual file in schema, it's handled separately
 });
 
 type TransactionFormValues = z.infer<typeof transactionFormSchema>;
+
+interface TransactionFormProps {
+  transaction?: Transaction; // For edit mode
+}
 
 const mockPastTransactions: PastTransaction[] = [
     { description: "Starbucks coffee", category: "Food & Drinks" },
@@ -43,63 +52,180 @@ const mockPastTransactions: PastTransaction[] = [
     { description: "Netflix subscription", category: "Life & Entertainment" }
 ];
 
-export default function TransactionForm({ initialData }: { initialData?: Partial<Transaction> }) {
+export default function TransactionForm({ transaction }: TransactionFormProps) {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const isEditMode = !!transaction;
+
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
   const [suggestedCategory, setSuggestedCategory] = React.useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = React.useState(false);
+  const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
+  const [currentPhotoUrl, setCurrentPhotoUrl] = React.useState<string | null | undefined>(transaction?.photoUrl);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
 
   const form = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
-      type: initialData?.type || 'expense',
-      amount: initialData?.amount || undefined,
-      date: initialData?.date ? new Date(initialData.date) : new Date(),
-      categoryId: initialData?.categoryId || '',
-      description: initialData?.description || '',
-      paymentMethod: initialData?.paymentMethod || '',
-      location: initialData?.location || '',
+      type: transaction?.type || 'expense',
+      amount: transaction?.amount || undefined,
+      date: transaction?.date ? new Date(transaction.date) : new Date(),
+      categoryId: transaction?.categoryId || '',
+      description: transaction?.description || '',
+      paymentMethod: transaction?.paymentMethod || '',
+      location: transaction?.location || '',
+      photoUrl: transaction?.photoUrl || null,
     },
   });
 
-  const { register, handleSubmit, control, formState: { errors, isSubmitting }, watch, setValue } = form;
+  const { register, handleSubmit, control, formState: { errors, isSubmitting: isFormSubmitting }, watch, setValue, reset } = form;
   const descriptionValue = watch('description');
 
   React.useEffect(() => {
-    if (suggestedCategory) {
+    if (suggestedCategory && !isEditMode) { // Only auto-set for new transactions
       setValue('categoryId', suggestedCategory, { shouldValidate: true });
     }
-  }, [suggestedCategory, setValue]);
+  }, [suggestedCategory, setValue, isEditMode]);
+
+  React.useEffect(() => {
+    if (transaction) {
+      reset({
+        type: transaction.type,
+        amount: transaction.amount,
+        date: new Date(transaction.date),
+        categoryId: transaction.categoryId,
+        description: transaction.description,
+        paymentMethod: transaction.paymentMethod || '',
+        location: transaction.location || '',
+        photoUrl: transaction.photoUrl || null,
+      });
+      setCurrentPhotoUrl(transaction.photoUrl);
+      setSelectedFile(null); // Clear any previously selected file on form reset for edit
+    } else {
+      // Reset for new transaction form
+       reset({
+        type: 'expense',
+        amount: undefined,
+        date: new Date(),
+        categoryId: '',
+        description: '',
+        paymentMethod: '',
+        location: '',
+        photoUrl: null,
+      });
+      setCurrentPhotoUrl(null);
+      setSelectedFile(null);
+    }
+  }, [transaction, reset]);
 
   const mutation = useMutation({
-    mutationFn: (newTransaction: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'>) => {
+    mutationFn: async (data: { formValues: TransactionFormValues, fileToUpload?: File | null, existingPhotoUrl?: string | null }) => {
       if (!user) throw new Error("User not authenticated");
-      return addTransaction(user.uid, newTransaction);
+
+      let photoUrl = data.existingPhotoUrl;
+
+      if (data.fileToUpload) { // New file selected for upload
+        if (data.existingPhotoUrl) { // If there's an old photo, it will be deleted by updateTransaction or implicitly by uploading new
+           // No need to await deleteReceiptImage here; updateTransaction will handle it if photoUrl changes
+        }
+        photoUrl = await uploadReceiptImage(user.uid, data.fileToUpload);
+      } else if (data.formValues.photoUrl === null && data.existingPhotoUrl) {
+        // photoUrl was explicitly cleared in the form, and there was an existing photo
+        await deleteReceiptImage(data.existingPhotoUrl);
+        photoUrl = null;
+      }
+
+
+      const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
+          ...data.formValues,
+          date: data.formValues.date.toISOString(),
+          photoUrl: photoUrl || undefined, // Ensure undefined if null, to avoid sending null to Firestore unless intended for removal
+      };
+      
+      if (isEditMode && transaction?.id) {
+        await updateTransaction(user.uid, transaction.id, transactionDataToSave, transaction.photoUrl);
+      } else {
+        await addTransaction(user.uid, transactionDataToSave);
+      }
     },
     onSuccess: () => {
       toast({
-        title: `Transaction ${initialData ? 'updated' : 'added'}!`,
-        description: `Successfully recorded transaction.`,
+        title: `Transaction ${isEditMode ? 'updated' : 'added'}!`,
+        description: `Successfully ${isEditMode ? 'updated' : 'recorded'} transaction.`,
       });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
-      form.reset();
-      setSuggestedCategory(null);
-      setShowAllCategories(false);
+      queryClient.invalidateQueries({ queryKey: ['transaction', user?.uid, transaction?.id] }); // For detail page
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // For dashboard updates
+
+      if (isEditMode && transaction?.id) {
+        router.push(`/transactions/${transaction.id}`); // Redirect to detail page after edit
+      } else {
+        form.reset(); // Reset form for new transaction
+        setCurrentPhotoUrl(null);
+        setSelectedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = ""; // Clear file input
+        setSuggestedCategory(null);
+        setShowAllCategories(false);
+         router.push('/transactions'); // Redirect to transactions list after add
+      }
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       toast({
-        title: "Error saving transaction",
-        description: error.message || "Could not save transaction. Please try again.",
+        title: `Error ${isEditMode ? 'updating' : 'saving'} transaction`,
+        description: error.message || `Could not ${isEditMode ? 'update' : 'save'} transaction. Please try again.`,
         variant: "destructive",
       });
     },
   });
 
+  const onSubmit = (data: TransactionFormValues) => {
+    mutation.mutate({formValues: data, fileToUpload: selectedFile, existingPhotoUrl: transaction?.photoUrl});
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        toast({
+          title: "File too large",
+          description: `Please select a file smaller than ${MAX_FILE_SIZE_BYTES / (1024*1024)}MB.`,
+          variant: "destructive",
+        });
+        setSelectedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      setSelectedFile(file);
+      setValue('photoUrl', "PENDING_UPLOAD"); // Temporary value to indicate a file is selected
+      setCurrentPhotoUrl(URL.createObjectURL(file)); // For preview
+    } else {
+      setSelectedFile(null);
+      // If no file is selected, and there was no existing photo, set photoUrl to null.
+      // If there was an existing photo, clearing the file input doesn't mean remove it yet.
+      // Removal is handled by dedicated button or if formValues.photoUrl is null on submit
+      if (!transaction?.photoUrl) {
+        setValue('photoUrl', null);
+        setCurrentPhotoUrl(null);
+      } else {
+        // If editing and clearing selection, revert preview to original photo
+        setValue('photoUrl', transaction.photoUrl);
+        setCurrentPhotoUrl(transaction.photoUrl);
+      }
+    }
+  };
+  
+  const handleRemovePhoto = () => {
+    setSelectedFile(null);
+    setValue('photoUrl', null); // Explicitly set to null for removal on submit
+    setCurrentPhotoUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
   const handleDescriptionBlur = async () => {
-    if (descriptionValue && descriptionValue.trim().length > 2 && !form.getValues('categoryId')) { // Only suggest if category is not already set
+    if (descriptionValue && descriptionValue.trim().length > 2 && !form.getValues('categoryId') && !isEditMode) {
       setIsAISuggesting(true);
       setSuggestedCategory(null); 
       try {
@@ -117,24 +243,10 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
         }
       } catch (error) {
         console.error("AI categorization error:", error);
-        // Optionally show a less intrusive error or log it
       } finally {
         setIsAISuggesting(false);
       }
     }
-  };
-  
-  const onSubmit = (data: TransactionFormValues) => {
-    if (!user) {
-      toast({ title: "Authentication Error", description: "You must be logged in to add a transaction.", variant: "destructive" });
-      return;
-    }
-    const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
-        ...data,
-        date: data.date.toISOString(), // Convert Date to ISO string
-        // photoUrl and other fields if handled
-    };
-    mutation.mutate(transactionDataToSave);
   };
   
   const currentCategories = React.useMemo(() => {
@@ -142,24 +254,34 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
     if (suggestedCategory && !categories.includes(suggestedCategory)) {
       categories = [suggestedCategory, ...categories];
     }
+    // If editing, ensure the transaction's current category is in the list and selectable
+    if (isEditMode && transaction?.categoryId && !categories.includes(transaction.categoryId)) {
+      categories = [transaction.categoryId, ...categories];
+    }
+
     if (showAllCategories) return categories;
     
-    if (suggestedCategory) {
-        // Ensure suggestedCategory is first, then take next 4 unique ones
+    if (suggestedCategory && !isEditMode) {
         const uniqueTop = [suggestedCategory, ...categories.filter(c => c !== suggestedCategory)];
         return uniqueTop.slice(0,5);
     }
+    // For edit mode, or if no suggestion, show initial slice including current category if it's outside top 5
+    if (isEditMode && transaction?.categoryId && !categories.slice(0,5).includes(transaction.categoryId)) {
+        return [transaction.categoryId, ...categories.filter(c => c !== transaction.categoryId)].slice(0,5)
+    }
     return categories.slice(0,5);
-  }, [suggestedCategory, showAllCategories]);
+  }, [suggestedCategory, showAllCategories, isEditMode, transaction?.categoryId]);
 
+  const isProcessing = mutation.isPending || isFormSubmitting || isAISuggesting;
 
   return (
     <Card className="shadow-lg">
       <CardHeader>
-        <CardTitle>{initialData ? 'Edit Transaction' : 'Create New Transaction'}</CardTitle>
+        <CardTitle>{isEditMode ? 'Edit Transaction' : 'Create New Transaction'}</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+          {/* Form fields remain largely the same, just disabled state and values change */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <Label htmlFor="type">Type</Label>
@@ -167,7 +289,7 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                 name="type"
                 control={control}
                 render={({ field }) => (
-                  <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isSubmitting || mutation.isPending}>
+                  <Select onValueChange={field.onChange} value={field.value} disabled={isProcessing}>
                     <SelectTrigger id="type">
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
@@ -182,7 +304,7 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
 
             <div>
               <Label htmlFor="amount">Amount</Label>
-              <Input id="amount" type="number" step="0.01" {...register('amount')} placeholder="0.00" disabled={isSubmitting || mutation.isPending} />
+              <Input id="amount" type="number" step="0.01" {...register('amount')} placeholder="0.00" disabled={isProcessing} />
               {errors.amount && <p className="text-sm text-destructive mt-1">{errors.amount.message}</p>}
             </div>
           </div>
@@ -197,24 +319,15 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                     <PopoverTrigger asChild>
                         <Button
                         variant={"outline"}
-                        className={cn(
-                            "w-full justify-start text-left font-normal",
-                            !field.value && "text-muted-foreground"
-                        )}
-                        disabled={isSubmitting || mutation.isPending}
+                        className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}
+                        disabled={isProcessing}
                         >
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0">
-                        <Calendar
-                        mode="single"
-                        selected={field.value}
-                        onSelect={field.onChange}
-                        initialFocus
-                        disabled={isSubmitting || mutation.isPending}
-                        />
+                        <Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus disabled={isProcessing} />
                     </PopoverContent>
                     </Popover>
                 )}
@@ -224,15 +337,9 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
           
           <div>
             <Label htmlFor="description">Description</Label>
-            <Textarea
-              id="description"
-              {...register('description')}
-              placeholder="e.g., Groceries, Salary, Dinner"
-              onBlur={handleDescriptionBlur}
-              disabled={isSubmitting || mutation.isPending}
-            />
+            <Textarea id="description" {...register('description')} placeholder="e.g., Groceries, Salary, Dinner" onBlur={handleDescriptionBlur} disabled={isProcessing} />
             {errors.description && <p className="text-sm text-destructive mt-1">{errors.description.message}</p>}
-             {isAISuggesting && <p className="text-sm text-muted-foreground mt-1 flex items-center"><Zap className="w-4 h-4 mr-1 animate-pulse" />Suggesting category...</p>}
+            {isAISuggesting && <p className="text-sm text-muted-foreground mt-1 flex items-center"><Zap className="w-4 h-4 mr-1 animate-pulse" />Suggesting category...</p>}
           </div>
 
           <div>
@@ -243,9 +350,9 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                     control={control}
                     render={({ field }) => (
                     <Select 
-                        onValueChange={(value) => { field.onChange(value); if(value !== suggestedCategory) setSuggestedCategory(null);}} 
+                        onValueChange={(value) => { field.onChange(value); if(value !== suggestedCategory && !isEditMode) setSuggestedCategory(null);}} 
                         value={field.value}
-                        disabled={isSubmitting || mutation.isPending}
+                        disabled={isProcessing}
                     >
                         <SelectTrigger id="categoryId" className="flex-grow">
                         <SelectValue placeholder="Select category" />
@@ -253,7 +360,7 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
                         <SelectContent>
                         {currentCategories.map((cat) => (
                             <SelectItem key={cat} value={cat}>
-                            {cat}{cat === suggestedCategory && !CATEGORY_SUGGESTIONS.includes(cat) && " (New)"}{cat === suggestedCategory && CATEGORY_SUGGESTIONS.includes(cat) && !showAllCategories && " (AI ✨)"}
+                            {cat}{cat === suggestedCategory && !CATEGORY_SUGGESTIONS.includes(cat) && " (New)"}{cat === suggestedCategory && CATEGORY_SUGGESTIONS.includes(cat) && !showAllCategories && !isEditMode && " (AI ✨)"}
                             </SelectItem>
                         ))}
                         {!showAllCategories && CATEGORY_SUGGESTIONS.length > 5 && (
@@ -273,14 +380,14 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <Label htmlFor="paymentMethod">Payment Method (Optional)</Label>
-              <Input id="paymentMethod" {...register('paymentMethod')} placeholder="e.g., Credit Card, Cash" disabled={isSubmitting || mutation.isPending} />
+              <Input id="paymentMethod" {...register('paymentMethod')} placeholder="e.g., Credit Card, Cash" disabled={isProcessing} />
             </div>
 
             <div>
               <Label htmlFor="location">Location (Optional)</Label>
               <div className="flex items-center gap-2">
-                <Input id="location" {...register('location')} placeholder="e.g., Starbucks Downtown" className="flex-grow" disabled={isSubmitting || mutation.isPending}/>
-                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled={isSubmitting || mutation.isPending}>
+                <Input id="location" {...register('location')} placeholder="e.g., Starbucks Downtown" className="flex-grow" disabled={isProcessing}/>
+                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled> {/* Location tagging not implemented */}
                     <MapPin className="h-4 w-4"/>
                 </Button>
               </div>
@@ -288,18 +395,35 @@ export default function TransactionForm({ initialData }: { initialData?: Partial
           </div>
           
           <div>
-            <Label htmlFor="photo">Attach Receipt (Optional)</Label>
+            <Label htmlFor="photo">Attach Receipt (Image, Max 10MB)</Label>
             <div className="flex items-center gap-2">
-                <Input id="photo" type="file" className="flex-grow" accept="image/*" disabled={isSubmitting || mutation.isPending} />
+                <Input id="photo" type="file" className="flex-grow" accept="image/*" onChange={handleFileChange} ref={fileInputRef} disabled={isProcessing} />
                 <Paperclip className="h-5 w-5 text-muted-foreground" />
             </div>
+            {currentPhotoUrl && (
+                <div className="mt-2 relative group w-32 h-32">
+                    <Image src={currentPhotoUrl} alt="Receipt preview" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="receipt image" />
+                    <Button 
+                        type="button" 
+                        variant="destructive" 
+                        size="icon" 
+                        className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                        onClick={handleRemovePhoto}
+                        aria-label="Remove photo"
+                        disabled={isProcessing}
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </div>
+            )}
+             {errors.photoUrl && <p className="text-sm text-destructive mt-1">{errors.photoUrl.message}</p>}
           </div>
 
-          <div className="flex justify-end pt-4">
-            <Button type="submit" className="w-full sm:w-auto" disabled={isSubmitting || mutation.isPending || isAISuggesting}>
-              {mutation.isPending || isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</> : (initialData ? 'Save Changes' : 'Add Transaction')}
+          <CardFooter className="flex justify-end pt-4 px-0">
+            <Button type="submit" className="w-full sm:w-auto" disabled={isProcessing}>
+              {isProcessing ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</> : (isEditMode ? 'Save Changes' : 'Add Transaction')}
             </Button>
-          </div>
+          </CardFooter>
         </form>
       </CardContent>
     </Card>

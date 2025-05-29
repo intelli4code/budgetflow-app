@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit3, Trash2, Loader2 } from "lucide-react";
+import { MoreHorizontal, Edit3, Trash2, Loader2, Eye } from "lucide-react"; // Added Eye icon
 import type { Transaction } from "@/types";
 import { format, parseISO } from "date-fns";
 import { Input } from '../ui/input';
@@ -16,6 +16,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteTransaction } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import Link from 'next/link'; // Import Link
+import { useRouter } from 'next/navigation';
 
 
 interface TransactionsTableProps {
@@ -28,6 +30,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const router = useRouter();
 
   const [filterDate, setFilterDate] = React.useState('');
   const [filterCategory, setFilterCategory] = React.useState(ALL_CATEGORIES_VALUE);
@@ -44,8 +47,8 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     onSuccess: (_, transactionId) => {
       toast({ title: "Transaction Deleted", description: "Transaction successfully removed." });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // For dashboard updates
-      // Potentially invalidate budget queries if currentSpent needs recalculation
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] }); // In case budget currentSpent needs update
     },
     onError: (error: Error) => {
       toast({ title: "Error Deleting", description: error.message || "Could not delete transaction.", variant: "destructive" });
@@ -59,11 +62,9 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     deleteMutation.mutate(id);
   };
   
+  // handleEdit will now navigate to the edit page
   const handleEdit = (id: string) => {
-    // Navigate to an edit page or open an edit modal
-    // For now, this is a placeholder
-    toast({ title: "Edit Action", description: `Edit for transaction ID: ${id} (Not implemented yet).`});
-    console.log("Editing transaction:", id);
+    router.push(`/transactions/${id}/edit`);
   };
 
   const filteredTransactions = React.useMemo(() => {
@@ -134,7 +135,11 @@ export default function TransactionsTable({ transactions: initialTransactions }:
               filteredTransactions.map((transaction) => (
                 <TableRow key={transaction.id}>
                   <TableCell>{format(parseISO(transaction.date), "MMM d, yyyy")}</TableCell>
-                  <TableCell className="font-medium">{transaction.description}</TableCell>
+                  <TableCell className="font-medium">
+                    <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary">
+                        {transaction.description}
+                    </Link>
+                  </TableCell>
                   <TableCell>
                     <Badge variant="secondary">{transaction.categoryId}</Badge>
                   </TableCell>
@@ -161,12 +166,19 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuItem asChild>
+                          <Link href={`/transactions/${transaction.id}`} className="flex items-center cursor-pointer">
+                            <Eye className="mr-2 h-4 w-4" /> View Details
+                          </Link>
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleEdit(transaction.id)}>
                           <Edit3 className="mr-2 h-4 w-4" /> Edit
                         </DropdownMenuItem>
+                        <DropdownMenuSeparator />
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button variant="ghost" className="w-full justify-start text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive px-2 py-1.5 relative">
+                            {/* AlertDialogTrigger cannot be a DropdownMenuItem directly, so wrap in a Button or similar */}
+                            <Button variant="ghost" className="w-full justify-start text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive px-2 py-1.5 relative flex items-center">
                               <Trash2 className="mr-2 h-4 w-4" /> Delete
                             </Button>
                           </AlertDialogTrigger>
@@ -174,7 +186,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                             <AlertDialogHeader>
                               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                               <AlertDialogDescription>
-                                This action cannot be undone. This will permanently delete the transaction.
+                                This action cannot be undone. This will permanently delete the transaction "{transaction.description}".
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
