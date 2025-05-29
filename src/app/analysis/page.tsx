@@ -135,7 +135,7 @@ export default function AnalysisPage() {
       <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
 
       <Tabs defaultValue="spendingBreakdown" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 md:grid-cols-3 mb-6">
+        <TabsList className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4 mb-6">
           <TabsTrigger value="spendingBreakdown">Spending Breakdown</TabsTrigger>
           <TabsTrigger value="spendingTrends">Spending Trends</TabsTrigger>
           <TabsTrigger value="incomeVsExpense">Income vs. Expense</TabsTrigger>
@@ -233,3 +233,5 @@ export default function AnalysisPage() {
 }
 
     
+
+  
