@@ -108,7 +108,7 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    return filtered;
+    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
@@ -133,9 +133,12 @@ export default function ExportPage() {
 
     setIsGenerating(true);
     const reportTypeName = reportType === 'summary' ? 'Summary Report' : 'Detailed Transactions Report';
+    const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light';
+    const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
+    
     toast({
-      title: `Generating ${reportTypeName}...`,
-      description: `Exporting as ${fileFormat.toUpperCase()} for the selected period. Style: ${exportStyle === 'modern' ? 'Modern' : 'Simple Light'}.`,
+      title: `Generating ${reportTypeName}${filterName}...`,
+      description: `Exporting as ${fileFormat.toUpperCase()}. Style: ${styleName}.`,
     });
 
     const safeDate = format(new Date(), 'yyyy-MM-dd');
@@ -152,16 +155,19 @@ export default function ExportPage() {
     }
     
     // Ensure content is rendered before capture
-    await new Promise(resolve => setTimeout(resolve, 200)); // Increased delay slightly for potentially complex renders
+    await new Promise(resolve => setTimeout(resolve, 300)); 
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
             scale: reportType === 'summary' ? 2 : 1.5, 
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' && reportType === 'transactions' ? '#000000' : '#ffffff',
-            windowWidth: reportType === 'transactions' ? 1200 : undefined, 
-            width: reportType === 'transactions' ? reportCaptureRef.current.scrollWidth : undefined,
-            height: reportType === 'transactions' ? reportCaptureRef.current.scrollHeight : undefined,
+            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff', // modern uses white bg on container now
+            windowWidth: reportCaptureRef.current.scrollWidth, 
+            width: reportCaptureRef.current.scrollWidth,
+            height: reportCaptureRef.current.scrollHeight,
+            scrollY: -window.scrollY, // Important for capturing full content
+            scrollX: 0,
+            allowTaint: true, // May help with certain cross-origin issues if useCORS is not enough
         });
         const imgData = canvas.toDataURL('image/png');
 
@@ -170,16 +176,16 @@ export default function ExportPage() {
             link.download = `${fileNameBase}.png`;
             link.href = imgData;
             link.click();
-            toast({ title: "Report Generated", description: `${reportTypeName} (PNG) downloaded.`, variant: "default" });
+            toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PNG) downloaded. Style: ${styleName}.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
-                orientation: canvas.width > canvas.height ? 'landscape' : 'portrait',
+                orientation: canvas.width > canvas.height ? 'l' : 'p', // Use 'l' or 'p'
                 unit: 'px',
                 format: [canvas.width, canvas.height]
             });
             pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
             pdf.save(`${fileNameBase}.pdf`);
-            toast({ title: "Report Generated", description: `${reportTypeName} (PDF) downloaded.`, variant: "default" });
+            toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PDF) downloaded. Style: ${styleName}.`, variant: "default" });
         }
     } catch (err) {
         console.error("Error generating report:", err);
@@ -326,7 +332,7 @@ export default function ExportPage() {
             <div className="text-sm text-muted-foreground pt-2 flex items-start">
               <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
               <span>
-                Note: Export quality may vary by browser. For very long detailed reports, PDF format is recommended. Complex styles might render differently.
+                Note: For long detailed reports, PDF format is recommended. Complex styles might render differently. Ensure the preview looks correct before exporting.
               </span>
             </div>
           </CardContent>
@@ -339,8 +345,8 @@ export default function ExportPage() {
               <CardDescription>A preview of how your report will look. Styles apply to the actual export.</CardDescription>
             </CardHeader>
             <CardContent>
-              <ScrollArea className="h-[600px] w-full border rounded-md p-1"> {/* Added ScrollArea */}
-                <div ref={reportCaptureRef} id="report-capture-content" className="bg-background p-0 rounded-lg">
+              <ScrollArea className="h-[600px] w-full border rounded-md p-1 bg-muted/30">
+                <div ref={reportCaptureRef} id="report-capture-content" className="bg-background p-0 rounded-lg w-full">
                     {reportType === 'summary' && (
                         <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
                     )}
@@ -368,5 +374,3 @@ export default function ExportPage() {
     </div>
   );
 }
-
-    
