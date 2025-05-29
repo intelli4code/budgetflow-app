@@ -33,7 +33,7 @@ export default function TransactionDetailPage() {
 
   if (authLoading || (isLoading && user)) {
     return (
-      <div className="container mx-auto space-y-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading transaction details...</p>
       </div>
@@ -41,9 +41,9 @@ export default function TransactionDetailPage() {
   }
 
   if (!user) {
-    // This case should ideally be handled by AppShell redirecting to login
+    
     return (
-     <div className="container mx-auto space-y-6 text-center py-10">
+     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center">
        <PageHeader title="Transaction Detail" />
        <p className="text-muted-foreground">Please log in to view transaction details.</p>
         <Button asChild className="mt-4">
@@ -55,7 +55,7 @@ export default function TransactionDetailPage() {
 
   if (isError) {
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Error" description="Could not load transaction."/>
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -69,7 +69,7 @@ export default function TransactionDetailPage() {
 
   if (!transaction && !isLoading) {
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Transaction Not Found" />
         <Alert>
           <AlertTriangle className="h-4 w-4" />
@@ -83,9 +83,9 @@ export default function TransactionDetailPage() {
     );
   }
   
-  if (!transaction) { // Fallback for initial render before data or if transaction becomes null unexpectedly
+  if (!transaction) { 
      return (
-      <div className="container mx-auto space-y-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading...</p>
       </div>
@@ -93,13 +93,13 @@ export default function TransactionDetailPage() {
   }
 
   return (
-    <div className="container mx-auto space-y-6">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <PageHeader title="Transaction Detail" description={`Details for: ${transaction.description}`}>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => router.push('/transactions')}>
+        <div className="flex flex-col sm:flex-row gap-2 mt-2 sm:mt-0">
+          <Button variant="outline" onClick={() => router.push('/transactions')} className="w-full sm:w-auto">
             <ArrowLeft className="mr-2 h-4 w-4" /> Back to List
           </Button>
-          <Button asChild>
+          <Button asChild className="w-full sm:w-auto">
             <Link href={`/transactions/${transaction.id}/edit`}>
               <Edit3 className="mr-2 h-4 w-4" /> Edit Transaction
             </Link>
@@ -109,7 +109,7 @@ export default function TransactionDetailPage() {
 
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle className="text-2xl">{transaction.description}</CardTitle>
+          <CardTitle className="text-xl sm:text-2xl">{transaction.description}</CardTitle>
           <CardDescription>
             {transaction.type === 'income' ? 'Income' : 'Expense'} recorded on {format(new Date(transaction.date), 'PPPp')}
           </CardDescription>
@@ -164,20 +164,22 @@ export default function TransactionDetailPage() {
                  <Image 
                     src={transaction.photoUrl} 
                     alt={`Receipt for ${transaction.description}`} 
-                    width={600} // Provide explicit width
-                    height={800} // Provide explicit height, adjust as needed or make it dynamic
-                    style={{ objectFit: 'contain', width: '100%', height: 'auto' }} // Adjust styles for responsiveness
+                    width={600} 
+                    height={800} 
+                    className="object-contain w-full h-auto"
                     data-ai-hint="receipt image"
                   />
               </div>
             </div>
           )}
         </CardContent>
-         <CardFooter className="text-xs text-muted-foreground">
+         <CardFooter className="text-xs text-muted-foreground flex flex-col sm:flex-row sm:justify-between">
             <p>Created: {format(new Date(transaction.createdAt), 'PPpp')}</p>
-            <p className="ml-auto">Last Updated: {format(new Date(transaction.updatedAt), 'PPpp')}</p>
+            <p className="mt-1 sm:mt-0">Last Updated: {format(new Date(transaction.updatedAt), 'PPpp')}</p>
          </CardFooter>
       </Card>
     </div>
   );
 }
+
+    

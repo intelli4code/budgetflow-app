@@ -1,12 +1,12 @@
 
 'use client';
 
-import * as React from 'react';
+import * as _React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit3, Trash2, Loader2, Eye } from "lucide-react"; // Added Eye icon
+import { MoreHorizontal, Edit3, Trash2, Loader2, Eye } from "lucide-react"; 
 import type { Transaction } from "@/types";
 import { format, parseISO } from "date-fns";
 import { Input } from '../ui/input';
@@ -16,7 +16,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteTransaction } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import Link from 'next/link'; // Import Link
+import Link from 'next/link'; 
 import { useRouter } from 'next/navigation';
 
 
@@ -32,10 +32,10 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const { toast } = useToast();
   const router = useRouter();
 
-  const [filterDate, setFilterDate] = React.useState('');
-  const [filterCategory, setFilterCategory] = React.useState(ALL_CATEGORIES_VALUE);
-  const [searchTerm, setSearchTerm] = React.useState('');
-  const [isDeletingId, setIsDeletingId] = React.useState<string | null>(null);
+  const [filterDate, setFilterDate] = _React.useState('');
+  const [filterCategory, setFilterCategory] = _React.useState(ALL_CATEGORIES_VALUE);
+  const [searchTerm, setSearchTerm] = _React.useState('');
+  const [isDeletingId, setIsDeletingId] = _React.useState<string | null>(null);
 
 
   const deleteMutation = useMutation({
@@ -48,7 +48,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
       toast({ title: "Transaction Deleted", description: "Transaction successfully removed." });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
       queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] }); // In case budget currentSpent needs update
+      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] }); 
     },
     onError: (error: Error) => {
       toast({ title: "Error Deleting", description: error.message || "Could not delete transaction.", variant: "destructive" });
@@ -62,12 +62,12 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     deleteMutation.mutate(id);
   };
   
-  // handleEdit will now navigate to the edit page
+  
   const handleEdit = (id: string) => {
     router.push(`/transactions/${id}/edit`);
   };
 
-  const filteredTransactions = React.useMemo(() => {
+  const filteredTransactions = _React.useMemo(() => {
     return initialTransactions
       .filter(transaction => {
         const transactionDate = format(parseISO(transaction.date), 'yyyy-MM-dd');
@@ -77,7 +77,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
       .filter(transaction => transaction.description.toLowerCase().includes(searchTerm.toLowerCase()));
   }, [initialTransactions, filterDate, filterCategory, searchTerm]);
 
-  const uniqueCategories = React.useMemo(() => {
+  const uniqueCategories = _React.useMemo(() => {
     const categories = new Set(initialTransactions.map(t => t.categoryId));
     return Array.from(categories);
   }, [initialTransactions]);
@@ -91,19 +91,19 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                 placeholder="Search descriptions..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="max-w-xs"
+                className="w-full sm:max-w-xs"
             />
             <Input
                 type="date"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                className="max-w-xs"
+                className="w-full sm:max-w-xs"
             />
             <Select 
               value={filterCategory} 
               onValueChange={setFilterCategory}
             >
-                <SelectTrigger className="max-w-xs">
+                <SelectTrigger className="w-full sm:max-w-xs">
                     <SelectValue placeholder="Filter by category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -113,19 +113,19 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                     ))}
                 </SelectContent>
             </Select>
-             <Button variant="ghost" onClick={() => {setSearchTerm(''); setFilterDate(''); setFilterCategory(ALL_CATEGORIES_VALUE);}}>
+             <Button variant="ghost" onClick={() => {setSearchTerm(''); setFilterDate(''); setFilterCategory(ALL_CATEGORIES_VALUE);}} className="w-full sm:w-auto">
                 Clear Filters
             </Button>
         </div>
 
-      <div className="rounded-lg border shadow-sm bg-card">
+      <div className="rounded-lg border shadow-sm bg-card overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>Description</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Type</TableHead>
+              <TableHead className="hidden md:table-cell">Category</TableHead>
+              <TableHead className="hidden sm:table-cell">Type</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead className="text-center">Actions</TableHead>
             </TableRow>
@@ -134,23 +134,23 @@ export default function TransactionsTable({ transactions: initialTransactions }:
             {filteredTransactions.length > 0 ? (
               filteredTransactions.map((transaction) => (
                 <TableRow key={transaction.id}>
-                  <TableCell>{format(parseISO(transaction.date), "MMM d, yyyy")}</TableCell>
-                  <TableCell className="font-medium">
+                  <TableCell className="whitespace-nowrap">{format(parseISO(transaction.date), "MMM d, yyyy")}</TableCell>
+                  <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs md:max-w-sm">
                     <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary">
                         {transaction.description}
                     </Link>
                   </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{transaction.categoryId}</Badge>
+                  <TableCell className="hidden md:table-cell">
+                    <Badge variant="secondary" className="whitespace-nowrap">{transaction.categoryId}</Badge>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <Badge variant={transaction.type === 'income' ? 'default' : 'outline'}
                            className={transaction.type === 'income' ? 'bg-accent text-accent-foreground' : ''}
                     >
                       {transaction.type}
                     </Badge>
                   </TableCell>
-                  <TableCell className={`text-right font-semibold ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                  <TableCell className={`text-right font-semibold whitespace-nowrap ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
                     {transaction.type === 'income' ? '+' : '-'}${transaction.amount.toFixed(2)}
                   </TableCell>
                   <TableCell className="text-center">
@@ -177,7 +177,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                         <DropdownMenuSeparator />
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            {/* AlertDialogTrigger cannot be a DropdownMenuItem directly, so wrap in a Button or similar */}
+                            
                             <Button variant="ghost" className="w-full justify-start text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive px-2 py-1.5 relative flex items-center">
                               <Trash2 className="mr-2 h-4 w-4" /> Delete
                             </Button>
@@ -219,3 +219,5 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     </div>
   );
 }
+
+    

@@ -19,15 +19,15 @@ export default function TransactionsPage() {
   const { data: transactions, isLoading: transactionsLoading, error } = useQuery<Transaction[], Error>({
     queryKey: ['transactions', user?.uid],
     queryFn: () => {
-      if (!user?.uid) return Promise.resolve([]); // Or throw an error if user must be present
+      if (!user?.uid) return Promise.resolve([]); 
       return getTransactions(user.uid);
     },
-    enabled: !!user && !authLoading, // Only run query if user is available and auth is not loading
+    enabled: !!user && !authLoading, 
   });
 
   if (authLoading || (transactionsLoading && user)) {
     return (
-      <div className="container mx-auto space-y-6 text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center">
         <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground">Loading transactions...</p>
       </div>
@@ -36,7 +36,7 @@ export default function TransactionsPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Transactions" description="View and manage your income and expenses." />
         <Alert variant="destructive">
           <AlertTitle>Error</AlertTitle>
@@ -48,7 +48,7 @@ export default function TransactionsPage() {
   
   if (!user) {
      return (
-      <div className="container mx-auto space-y-6 text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center">
         <PageHeader title="Transactions" description="View and manage your income and expenses." />
         <p className="text-muted-foreground">Please log in to view your transactions.</p>
          <Button asChild className="mt-4">
@@ -59,7 +59,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="container mx-auto space-y-6">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <PageHeader title="Transactions" description="View and manage your income and expenses.">
         <Button asChild>
           <Link href="/transactions/new">
@@ -72,3 +72,5 @@ export default function TransactionsPage() {
     </div>
   );
 }
+
+    

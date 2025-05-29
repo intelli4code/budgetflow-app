@@ -33,7 +33,7 @@ const transactionFormSchema = z.object({
   type: z.enum(['income', 'expense']).default('expense'),
   amount: z.coerce.number().positive({ message: 'Amount must be positive' }),
   date: z.date({ required_error: 'Date is required' }),
-  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one in Settings.' }), // Updated message
+  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one in Settings.' }), 
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
@@ -60,8 +60,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const isEditMode = !!transaction;
 
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
-  // SuggestedCategory from AI is not directly used to populate select anymore.
-  // It could be used to pre-select if it matches an existing user category.
+  
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [currentPhotoUrl, setCurrentPhotoUrl] = React.useState<string | null | undefined>(transaction?.photoUrl);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -106,7 +105,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         type: transaction.type,
         amount: transaction.amount,
         date: new Date(transaction.date),
-        categoryId: transaction.categoryId, // This is category name
+        categoryId: transaction.categoryId, 
         description: transaction.description,
         paymentMethod: transaction.paymentMethod || '',
         location: transaction.location || '',
@@ -136,7 +135,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       let photoUrl = data.existingPhotoUrl;
       if (data.fileToUpload) {
         if (data.existingPhotoUrl) {
-          // await deleteReceiptImage(data.existingPhotoUrl); // Deletion handled by updateTransaction or implicitly
+          
         }
         photoUrl = await uploadReceiptImage(user.uid, data.fileToUpload);
       } else if (data.formValues.photoUrl === null && data.existingPhotoUrl) {
@@ -235,7 +234,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         };
         const result = await categorizeTransaction(aiInput);
         if (result.category) {
-          // Check if AI suggested category exists in user's available categories
+          
           const suggestedCatExists = availableCategories.find(cat => cat.name === result.category);
           if (suggestedCatExists) {
             setValue('categoryId', result.category, { shouldValidate: true });
@@ -269,7 +268,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
             <div>
               <Label htmlFor="type">Type</Label>
               <Controller
@@ -279,7 +278,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                   <Select 
                     onValueChange={(value) => {
                         field.onChange(value);
-                        setValue('categoryId', ''); // Reset category when type changes
+                        setValue('categoryId', ''); 
                     }} 
                     value={field.value} 
                     disabled={isProcessing}
@@ -381,7 +380,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
             {errors.categoryId && <p className="text-sm text-destructive mt-1">{errors.categoryId.message}</p>}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
             <div>
               <Label htmlFor="paymentMethod">Payment Method (Optional)</Label>
               <Input id="paymentMethod" {...register('paymentMethod')} placeholder="e.g., Credit Card, Cash" disabled={isProcessing} />
@@ -391,7 +390,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
               <Label htmlFor="location">Location (Optional)</Label>
               <div className="flex items-center gap-2">
                 <Input id="location" {...register('location')} placeholder="e.g., Starbucks Downtown" className="flex-grow" disabled={isProcessing}/>
-                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled> {/* Location tagging not implemented */}
+                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled> 
                     <MapPin className="h-4 w-4"/>
                 </Button>
               </div>
@@ -411,12 +410,12 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                         type="button" 
                         variant="destructive" 
                         size="icon" 
-                        className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 p-0"
                         onClick={handleRemovePhoto}
                         aria-label="Remove photo"
                         disabled={isProcessing}
                     >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3 w-3" />
                     </Button>
                 </div>
             )}
@@ -433,3 +432,5 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
     </Card>
   );
 }
+
+    

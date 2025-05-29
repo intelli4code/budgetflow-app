@@ -26,7 +26,7 @@ const budgetFormSchema = z.object({
   name: z.string().min(1, 'Budget name is required'),
   amountBudgeted: z.coerce.number().positive('Amount must be positive'),
   type: z.enum(['monthly', 'savings_goal', 'one_time']).default('monthly'),
-  categoryId: z.string().optional(), // Will store category name
+  categoryId: z.string().optional(), 
   startDate: z.date({ required_error: 'Start date is required' }),
   endDate: z.date().optional(),
 }).refine(data => {
@@ -47,7 +47,7 @@ interface CreateBudgetDialogProps {
   initialData?: Budget;
 }
 
-const OVERALL_BUDGET_VALUE = "_OVERALL_BUDGET_"; // Special value for non-category specific budget
+const OVERALL_BUDGET_VALUE = "_OVERALL_BUDGET_"; 
 
 export default function CreateBudgetDialog({ isOpen, onClose, initialData }: CreateBudgetDialogProps) {
   const { user } = useAuth();
@@ -62,16 +62,14 @@ export default function CreateBudgetDialog({ isOpen, onClose, initialData }: Cre
   const budgetType = watch('type');
 
   const { data: userCategories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error>({
-    queryKey: ['userCategories', user?.uid, 'expenseForBudget'], // More specific key
+    queryKey: ['userCategories', user?.uid, 'expenseForBudget'], 
     queryFn: async () => {
       if (!user?.uid) return [];
       const allCats = await getUserCategories(user.uid);
-      // Budgets are typically for expenses, but we could allow income budgets too.
-      // For now, let's provide all categories or filter for 'expense'.
-      // Decided to show all for now, user can decide. Could be refined.
+      
       return allCats; 
     },
-    enabled: !!user && isOpen, // Fetch only when dialog is open and user is available
+    enabled: !!user && isOpen, 
   });
 
 
@@ -100,7 +98,7 @@ export default function CreateBudgetDialog({ isOpen, onClose, initialData }: Cre
         description: `Successfully ${initialData ? 'updated' : 'created'} budget.`,
       });
       queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // If dashboard uses budget info
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); 
       onCloseAndReset();
     },
     onError: (error: Error) => {
@@ -135,7 +133,7 @@ export default function CreateBudgetDialog({ isOpen, onClose, initialData }: Cre
           name: initialData.name,
           amountBudgeted: initialData.amountBudgeted,
           type: initialData.type,
-          categoryId: initialData.categoryId || OVERALL_BUDGET_VALUE, // Ensure OVERALL_BUDGET_VALUE if empty
+          categoryId: initialData.categoryId || OVERALL_BUDGET_VALUE, 
           startDate: new Date(initialData.startDate),
           endDate: initialData.endDate ? new Date(initialData.endDate) : undefined,
         });
@@ -156,7 +154,7 @@ export default function CreateBudgetDialog({ isOpen, onClose, initialData }: Cre
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onCloseAndReset(); }}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-md w-[90%]">
         <DialogHeader>
           <DialogTitle>{initialData ? 'Edit Budget' : 'Create New Budget'}</DialogTitle>
           <DialogDescription>
@@ -281,9 +279,9 @@ export default function CreateBudgetDialog({ isOpen, onClose, initialData }: Cre
             </div>
           )}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onCloseAndReset} disabled={isProcessing}>Cancel</Button>
-            <Button type="submit" disabled={isProcessing}>
+          <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2">
+            <Button type="button" variant="outline" onClick={onCloseAndReset} disabled={isProcessing} className="w-full sm:w-auto">Cancel</Button>
+            <Button type="submit" disabled={isProcessing} className="w-full sm:w-auto">
               {isProcessing ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing...</> : (initialData ? 'Save Changes' : 'Create Budget')}
             </Button>
           </DialogFooter>
@@ -292,3 +290,5 @@ export default function CreateBudgetDialog({ isOpen, onClose, initialData }: Cre
     </Dialog>
   );
 }
+
+    

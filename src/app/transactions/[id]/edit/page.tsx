@@ -31,7 +31,7 @@ export default function EditTransactionPage() {
 
   if (authLoading || (isLoading && user)) {
     return (
-      <div className="container mx-auto space-y-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading transaction for editing...</p>
       </div>
@@ -40,7 +40,7 @@ export default function EditTransactionPage() {
   
   if (!user) {
      return (
-      <div className="container mx-auto space-y-6 text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center">
         <PageHeader title="Edit Transaction" />
         <p className="text-muted-foreground">Please log in to edit transactions.</p>
          <Button asChild className="mt-4">
@@ -52,7 +52,7 @@ export default function EditTransactionPage() {
 
   if (isError) {
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
          <PageHeader title="Error Editing Transaction" />
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -64,9 +64,9 @@ export default function EditTransactionPage() {
     );
   }
 
-  if (!transaction && !isLoading) { // Finished loading but no transaction found
+  if (!transaction && !isLoading) { 
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Transaction Not Found" />
         <Alert>
           <AlertTriangle className="h-4 w-4" />
@@ -80,9 +80,9 @@ export default function EditTransactionPage() {
     );
   }
 
-  if (!transaction) { // Still loading or transaction is null
+  if (!transaction) { 
     return (
-      <div className="container mx-auto space-y-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
          <p className="text-muted-foreground mt-4">Preparing editor...</p>
       </div>
@@ -90,7 +90,7 @@ export default function EditTransactionPage() {
   }
 
   return (
-    <div className="container mx-auto space-y-6">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <PageHeader title="Edit Transaction" description="Update the details of your transaction." />
       <div className="max-w-2xl mx-auto">
         <TransactionForm transaction={transaction} />
@@ -98,3 +98,5 @@ export default function EditTransactionPage() {
     </div>
   );
 }
+
+    

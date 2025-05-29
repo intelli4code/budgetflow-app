@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getBudgets, deleteBudget } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
+import Link from 'next/link';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, onEdit: (budget: Budget) => void, onDelete: (id: string) => void, isDeleting: boolean }) => {
@@ -40,7 +41,7 @@ const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, 
       <CardHeader>
         <div className="flex justify-between items-start">
           <div>
-            <CardTitle className="flex items-center">
+            <CardTitle className="flex items-center text-lg sm:text-xl">
               <Target className="mr-2 h-5 w-5 text-primary" />
               {budget.name}
             </CardTitle>
@@ -54,17 +55,17 @@ const BudgetCard = ({ budget, onEdit, onDelete, isDeleting }: { budget: Budget, 
       </CardHeader>
       <CardContent>
         <div className="mb-2">
-          <span className="text-2xl font-bold">${budget.currentSpent.toFixed(2)}</span>
+          <span className="text-xl sm:text-2xl font-bold">${budget.currentSpent.toFixed(2)}</span>
           <span className="text-sm text-muted-foreground"> / ${budget.amountBudgeted.toFixed(2)}</span>
         </div>
         <Progress value={Math.min(progress, 100)} className={`h-3 [&>div]:${progressBarColor}`} />
         <p className="text-xs text-muted-foreground mt-1">{progress.toFixed(0)}% used</p>
       </CardContent>
-      <CardFooter className="flex justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={() => onEdit(budget)} disabled={isDeleting}><Edit3 className="mr-1 h-4 w-4" /> Edit</Button>
+      <CardFooter className="flex flex-col sm:flex-row justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={() => onEdit(budget)} disabled={isDeleting} className="w-full sm:w-auto"><Edit3 className="mr-1 h-4 w-4" /> Edit</Button>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="destructive" size="sm" className="bg-destructive hover:bg-destructive/90" disabled={isDeleting}>
+            <Button variant="destructive" size="sm" className="bg-destructive hover:bg-destructive/90 w-full sm:w-auto" disabled={isDeleting}>
               {isDeleting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1 h-4 w-4" />}
               Delete
             </Button>
@@ -142,7 +143,7 @@ export default function BudgetsPage() {
 
   if (authLoading || (budgetsLoading && user)) {
     return (
-      <div className="container mx-auto space-y-6 text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center">
         <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground">Loading budgets...</p>
       </div>
@@ -151,7 +152,7 @@ export default function BudgetsPage() {
 
    if (!user) {
      return (
-      <div className="container mx-auto space-y-6 text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 text-center">
         <PageHeader title="Budgets & Goals" description="Set and track your financial targets." />
         <p className="text-muted-foreground">Please log in to manage your budgets.</p>
          <Button asChild className="mt-4">
@@ -163,7 +164,7 @@ export default function BudgetsPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
          <PageHeader title="Budgets & Goals" description="Set and track your financial targets." />
         <div className="text-center py-10 text-red-500">Error loading budgets: {error.message}</div>
       </div>
@@ -171,7 +172,7 @@ export default function BudgetsPage() {
   }
 
   return (
-    <div className="container mx-auto space-y-6">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <PageHeader title="Budgets & Goals" description="Set and track your financial targets.">
         <Button onClick={() => handleOpenCreateModal()}>
           <PlusCircle className="mr-2 h-4 w-4" /> Create New Budget
@@ -188,7 +189,7 @@ export default function BudgetsPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           {(budgets || []).map((budget) => (
             <BudgetCard 
               key={budget.id} 
@@ -208,3 +209,5 @@ export default function BudgetsPage() {
     </div>
   );
 }
+
+    

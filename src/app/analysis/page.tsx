@@ -1,7 +1,7 @@
 
 'use client';
 
-import * as React from 'react';
+import * as _React from 'react'; 
 import PageHeader from "@/components/shared/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,7 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2, AlertTriangle, BarChart3 } from 'lucide-react'; // BarChart3 added
 import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
@@ -25,22 +25,22 @@ export default function AnalysisPage() {
   const { user, loading: authLoading } = useAuth();
 
   const { data: transactions, isLoading: transactionsLoading, error } = useQuery<Transaction[], Error>({
-    queryKey: ['transactions', user?.uid, 'allForAnalysis'], // Unique key for all transactions
+    queryKey: ['transactions', user?.uid, 'allForAnalysis'], 
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
-      return getTransactions(user.uid); // Fetches all transactions for the user
+      return getTransactions(user.uid); 
     },
     enabled: !!user && !authLoading,
   });
 
-  const analysisData = React.useMemo(() => {
+  const analysisData = _React.useMemo(() => {
     if (!transactions) return null;
 
     const now = new Date();
     const currentMonthStart = startOfMonth(now);
     const currentMonthEnd = endOfMonth(now);
 
-    // Spending by Category (Current Month)
+    
     const spendingByCategory: { [key: string]: number } = {};
     transactions
       .filter(t => t.type === 'expense' && parseISO(t.date) >= currentMonthStart && parseISO(t.date) <= currentMonthEnd)
@@ -52,8 +52,8 @@ export default function AnalysisPage() {
       .sort((a,b) => b.value - a.value);
 
 
-    // Spending Trend (Last 6 Months)
-    const sixMonthsAgo = startOfMonth(subMonths(now, 5)); // Start of month, 5 months ago to include current month
+    
+    const sixMonthsAgo = startOfMonth(subMonths(now, 5)); 
     const monthsInterval = eachMonthOfInterval({ start: sixMonthsAgo, end: now });
     
     const spendingTrendData = monthsInterval.map(monthStart => {
@@ -64,7 +64,7 @@ export default function AnalysisPage() {
       return { month: format(monthStart, 'MMM yy'), spending: monthlySpending };
     });
 
-    // Income vs Expense (Last 6 Months)
+    
     const incomeVsExpenseData = monthsInterval.map(monthStart => {
       const monthEnd = endOfMonth(monthStart);
       const monthlyIncome = transactions
@@ -82,7 +82,7 @@ export default function AnalysisPage() {
 
   if (authLoading || (transactionsLoading && user)) {
     return (
-      <div className="container mx-auto space-y-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading financial analysis...</p>
       </div>
@@ -91,7 +91,7 @@ export default function AnalysisPage() {
 
   if (!user) {
      return (
-      <div className="container mx-auto space-y-6 text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-center py-10">
         <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
         <p className="text-muted-foreground">Please log in to view your financial analysis.</p>
          <Button asChild className="mt-4">
@@ -103,7 +103,7 @@ export default function AnalysisPage() {
   
   if (error) {
     return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
         <div className="text-center py-10">
           <AlertTriangle className="mx-auto h-12 w-12 text-destructive mb-4" />
@@ -115,7 +115,7 @@ export default function AnalysisPage() {
 
   if (!analysisData || transactions?.length === 0) {
      return (
-      <div className="container mx-auto space-y-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
         <div className="text-center py-10">
             <BarChart3 className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
@@ -131,11 +131,11 @@ export default function AnalysisPage() {
 
 
   return (
-    <div className="container mx-auto space-y-6">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
 
       <Tabs defaultValue="spendingBreakdown" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 mb-6">
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 md:grid-cols-3 mb-6">
           <TabsTrigger value="spendingBreakdown">Spending Breakdown</TabsTrigger>
           <TabsTrigger value="spendingTrends">Spending Trends</TabsTrigger>
           <TabsTrigger value="incomeVsExpense">Income vs. Expense</TabsTrigger>
@@ -147,7 +147,7 @@ export default function AnalysisPage() {
               <CardTitle>Spending by Category</CardTitle>
               <CardDescription>Distribution of your expenses across categories this month ({format(new Date(), "MMMM yyyy")}).</CardDescription>
             </CardHeader>
-            <CardContent className="h-[350px] w-full">
+            <CardContent className="h-[300px] sm:h-[350px] w-full">
             {analysisData.spendingByCategoryData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -183,7 +183,7 @@ export default function AnalysisPage() {
               <CardTitle>Monthly Spending Trend</CardTitle>
               <CardDescription>How your spending has changed over the past few months.</CardDescription>
             </CardHeader>
-            <CardContent className="h-[350px] w-full">
+            <CardContent className="h-[300px] sm:h-[350px] w-full">
             {analysisData.spendingTrendData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={analysisData.spendingTrendData}>
@@ -208,7 +208,7 @@ export default function AnalysisPage() {
               <CardTitle>Income vs. Expense</CardTitle>
               <CardDescription>Comparison of your total income and expenses over the past few months.</CardDescription>
             </CardHeader>
-            <CardContent className="h-[350px] w-full">
+            <CardContent className="h-[300px] sm:h-[350px] w-full">
             {analysisData.incomeVsExpenseData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={analysisData.incomeVsExpenseData}>
@@ -231,3 +231,5 @@ export default function AnalysisPage() {
     </div>
   );
 }
+
+    

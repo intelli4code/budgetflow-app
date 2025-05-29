@@ -21,7 +21,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
   const [isMobileNavOpen, setIsMobileNavOpen] = React.useState(false);
 
-  const protectedRoutes = NAV_ITEMS.map(item => item.href); // All main nav items are protected
+  const protectedRoutes = NAV_ITEMS.map(item => item.href); 
   const isPublicPage = ['/login', '/signup'].includes(pathname);
 
   React.useEffect(() => {
@@ -38,13 +38,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // If user is not authenticated and not on a public page, children might render briefly before redirect
-  // This check prevents rendering the shell for unauthenticated users on protected routes.
+  
   if (!user && !isPublicPage) {
-     return null; // Or a minimal loading/redirecting message
+     return null; 
   }
   
-  // Hide AppShell on login/signup pages even if user object exists briefly before redirect
+  
   if (isPublicPage) {
     return <>{children}</>;
   }
@@ -91,7 +90,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="sr-only">Toggle navigation menu</span>
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="flex flex-col bg-sidebar text-sidebar-foreground p-0 w-64">
+            <SheetContent side="left" className="flex flex-col bg-sidebar text-sidebar-foreground p-0 w-64 sm:w-72"> {/* Adjusted width for mobile */}
               <div className="flex h-16 items-center border-b border-sidebar-border px-6">
                 <Link href="/" className="flex items-center gap-2 font-semibold" onClick={() => setIsMobileNavOpen(false)}>
                   <Logo className="h-8 w-auto text-sidebar-primary" />
@@ -122,19 +121,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </SheetContent>
           </Sheet>
           
-          <div className="hidden sm:block">
-            <h1 className="text-xl font-semibold">
+          <div className="hidden sm:block flex-1">
+            <h1 className="text-xl font-semibold truncate">
               {NAV_ITEMS.find(item => pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)))?.label || APP_NAME}
             </h1>
           </div>
 
-          <div className="ml-auto flex items-center gap-4">
+          <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <form className="relative hidden md:block">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 type="search"
-                placeholder="Search transactions..."
-                className="pl-8 sm:w-[300px] md:w-[200px] lg:w-[300px] bg-background"
+                placeholder="Search..." // Shortened placeholder
+                className="pl-8 w-full sm:w-[200px] lg:w-[250px] bg-background" // Adjusted width
               />
             </form>
             <Button variant="ghost" size="icon" className="rounded-full">
@@ -145,7 +144,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src={user?.photoURL || "https://placehold.co/100x100.png"} alt="User avatar" data-ai-hint="user avatar" />
+                    <AvatarImage src={user?.photoURL || "https://placehold.co/100x100.png"} alt="User avatar" data-ai-hint="user avatar"/>
                     <AvatarFallback>{getUserFallback()}</AvatarFallback>
                   </Avatar>
                   <span className="sr-only">Toggle user menu</span>
@@ -174,3 +173,5 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+    

@@ -78,7 +78,7 @@ export default function SettingsPage() {
     }
   }, [user?.displayName]);
 
-  const { data: userSettings, isLoading: settingsLoading, error: settingsError } = useQuery<UserSettings | null, Error & { code?: string }>({
+  const { data: userSettings, isLoading: settingsLoading, error: settingsErrorRaw } = useQuery<UserSettings | null, Error & { code?: string }>({
     queryKey: ['userSettings', user?.uid],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve(null);
@@ -98,8 +98,10 @@ export default function SettingsPage() {
         console.error('[SettingsPage] Error fetching user settings:', JSON.stringify(err, Object.getOwnPropertyNames(err)));
     }
   });
+  const settingsError = settingsErrorRaw as Error & { code?: string; message?: string; } | null;
 
-  const { data: categories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error & { code?: string }>({
+
+  const { data: categories, isLoading: categoriesLoading, error: categoriesErrorRaw } = useQuery<Category[], Error & { code?: string }>({
     queryKey: ['userCategories', user?.uid],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
@@ -114,6 +116,8 @@ export default function SettingsPage() {
         console.error('[SettingsPage] Error fetching categories:', JSON.stringify(err, Object.getOwnPropertyNames(err)));
     }
   });
+  const categoriesError = categoriesErrorRaw as Error & { code?: string; message?: string; } | null;
+
 
   const profileMutation = useMutation({
     mutationFn: async (newName: string) => {
@@ -221,7 +225,7 @@ export default function SettingsPage() {
 
   if (authLoading) {
     return (
-      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading user information...</p>
       </div>
@@ -230,7 +234,7 @@ export default function SettingsPage() {
 
   if (!user) {
     return (
-      <div className="container mx-auto text-center py-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center py-10">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <p className="text-muted-foreground mt-6">Please log in to access settings.</p>
         <Button asChild className="mt-4">
@@ -242,7 +246,7 @@ export default function SettingsPage() {
 
   if (settingsLoading || categoriesLoading) {
     return (
-      <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="text-muted-foreground mt-4">Loading settings data...</p>
         {settingsLoading && <p className="text-sm text-muted-foreground">Fetching user preferences...</p>}
@@ -253,7 +257,7 @@ export default function SettingsPage() {
 
   if (settingsError) {
     return (
-      <div className="container mx-auto space-y-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -262,6 +266,7 @@ export default function SettingsPage() {
             {settingsError.message || 'An unknown error occurred.'}
             {settingsError.code && ` (Code: ${settingsError.code})`}
             {settingsError.message?.includes('permissions') && " Please check Firestore security rules. If the error is a 500, check Firebase status and data integrity."}
+             {settingsError.message?.includes('500') && " A server error occurred. Please check Firebase status or your Firestore data for inconsistencies."}
           </AlertDescription>
         </Alert>
       </div>
@@ -270,7 +275,7 @@ export default function SettingsPage() {
 
   if (categoriesError) {
     return (
-      <div className="container mx-auto space-y-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -279,6 +284,7 @@ export default function SettingsPage() {
             {categoriesError.message || 'An unknown error occurred.'}
             {categoriesError.code && ` (Code: ${categoriesError.code})`}
             {categoriesError.message?.includes('permissions') && " Please check Firestore security rules. If the error is a 500, check Firebase status and data integrity."}
+            {categoriesError.message?.includes('500') && " A server error occurred. Please check Firebase status or your Firestore data for inconsistencies."}
           </AlertDescription>
         </Alert>
       </div>
@@ -289,7 +295,7 @@ export default function SettingsPage() {
   const incomeCategories = categories?.filter(c => c.type === 'income') || [];
 
   return (
-    <div className="container mx-auto space-y-8">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
       <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
 
       <div className="grid gap-8 md:grid-cols-3">
@@ -326,7 +332,7 @@ export default function SettingsPage() {
                   <Label htmlFor="email">Email</Label>
                   <Input id="email" type="email" value={user?.email || ''} disabled />
                 </div>
-                <Button type="submit" disabled={profileMutation.isPending}>
+                <Button type="submit" disabled={profileMutation.isPending} className="w-full sm:w-auto">
                   {profileMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                   Save Profile
                 </Button>
@@ -341,7 +347,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label htmlFor="budgetAlerts" className="flex flex-col space-y-1">
+                <Label htmlFor="budgetAlerts" className="flex flex-col space-y-1 flex-grow mr-4">
                   <span>Budget Alerts</span>
                   <span className="font-normal leading-snug text-muted-foreground">
                     Receive notifications when approaching or exceeding budget limits.
@@ -355,7 +361,7 @@ export default function SettingsPage() {
                 />
               </div>
               <div className="flex items-center justify-between">
-                <Label htmlFor="billReminders" className="flex flex-col space-y-1">
+                <Label htmlFor="billReminders" className="flex flex-col space-y-1 flex-grow mr-4">
                   <span>Bill Reminders</span>
                   <span className="font-normal leading-snug text-muted-foreground">
                     Get reminders for upcoming bill payments.
@@ -369,7 +375,7 @@ export default function SettingsPage() {
                 />
               </div>
                <div className="flex items-center justify-between">
-                <Label htmlFor="dailySummary" className="flex flex-col space-y-1">
+                <Label htmlFor="dailySummary" className="flex flex-col space-y-1 flex-grow mr-4">
                   <span>Daily Spending Summary</span>
                   <span className="font-normal leading-snug text-muted-foreground">
                     Get a summary of your spending at the end of each day.
@@ -384,7 +390,7 @@ export default function SettingsPage() {
               </div>
             </CardContent>
              <CardFooter>
-                <Button type="button" onClick={handleSaveNotificationPreferences} disabled={notificationMutation.isPending}>
+                <Button type="button" onClick={handleSaveNotificationPreferences} disabled={notificationMutation.isPending} className="w-full sm:w-auto">
                     {notificationMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Save Preferences
                 </Button>
@@ -399,7 +405,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div>
                 <Label className="mb-2 block">Theme</Label>
-                <RadioGroup value={theme} onValueChange={handleThemeChange} className="grid grid-cols-3 gap-4">
+                <RadioGroup value={theme} onValueChange={handleThemeChange} className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
                   <div>
                     <RadioGroupItem value="light" id="light" className="peer sr-only" />
                     <Label htmlFor="light" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer">
@@ -422,7 +428,7 @@ export default function SettingsPage() {
               </div>
             </CardContent>
             <CardFooter>
-                <Button onClick={handleSaveAppearance}><Save className="mr-2 h-4 w-4" />Save Appearance</Button>
+                <Button onClick={handleSaveAppearance} className="w-full sm:w-auto"><Save className="mr-2 h-4 w-4" />Save Appearance</Button>
             </CardFooter>
           </Card>
           
@@ -432,7 +438,7 @@ export default function SettingsPage() {
               <CardDescription>Add, view, or delete your income and expense categories.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleAddCategory} className="flex items-end gap-2 mb-6">
+              <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row sm:items-end gap-2 mb-6">
                 <div className="flex-grow">
                   <Label htmlFor="newCategoryName">New Category Name</Label>
                   <Input 
@@ -443,14 +449,14 @@ export default function SettingsPage() {
                     disabled={addCategoryMutation.isPending}
                   />
                 </div>
-                <div>
+                <div className="w-full sm:w-auto">
                   <Label htmlFor="newCategoryType">Type</Label>
                   <Select 
                     value={newCategoryType} 
                     onValueChange={(value) => setNewCategoryType(value as TransactionType)}
                     disabled={addCategoryMutation.isPending}
                   >
-                    <SelectTrigger id="newCategoryType" className="w-[120px]">
+                    <SelectTrigger id="newCategoryType" className="w-full sm:w-[120px]">
                       <SelectValue placeholder="Type" />
                     </SelectTrigger>
                     <SelectContent>
@@ -459,7 +465,7 @@ export default function SettingsPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Button type="submit" disabled={addCategoryMutation.isPending}>
+                <Button type="submit" disabled={addCategoryMutation.isPending} className="w-full sm:w-auto">
                   {addCategoryMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Add"}
                 </Button>
               </form>
@@ -544,7 +550,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
                 <p className="text-muted-foreground mb-4">Securely connect your financial accounts to automatically import transactions or manage manual accounts.</p>
-                <Button onClick={() => handleComingSoon('Account Management')}><CreditCard className="mr-2 h-4 w-4"/>Manage Accounts</Button>
+                <Button onClick={() => handleComingSoon('Account Management')} className="w-full sm:w-auto"><CreditCard className="mr-2 h-4 w-4"/>Manage Accounts</Button>
             </CardContent>
           </Card>
 
@@ -566,18 +572,18 @@ export default function SettingsPage() {
                     Add an extra layer of security to your account.
                   </span>
                 </Label>
-                <div className="flex items-center justify-between p-3 border rounded-md">
-                    <div className="flex items-center">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 border rounded-md">
+                    <div className="flex items-center mb-2 sm:mb-0">
                         <ShieldCheck className="mr-2 h-5 w-5 text-green-500"/> 
                         <span>2FA Status: Not Configured</span>
                     </div>
-                    <Button variant="outline" onClick={() => handleComingSoon('Two-Factor Authentication')}>Enable 2FA</Button>
+                    <Button variant="outline" onClick={() => handleComingSoon('Two-Factor Authentication')} className="w-full sm:w-auto">Enable 2FA</Button>
                 </div>
               </div>
                <p className="text-sm text-muted-foreground">More security options will be available soon.</p>
             </CardContent>
              <CardFooter>
-                <Button onClick={() => handleComingSoon('Security Settings Save')} disabled><Save className="mr-2 h-4 w-4" />Save Security Settings</Button>
+                <Button onClick={() => handleComingSoon('Security Settings Save')} disabled className="w-full sm:w-auto"><Save className="mr-2 h-4 w-4" />Save Security Settings</Button>
              </CardFooter>
           </Card>
 
@@ -586,3 +592,5 @@ export default function SettingsPage() {
     </div>
   );
 }
+
+    
