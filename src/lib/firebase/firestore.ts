@@ -22,25 +22,42 @@ import {
 import { deleteReceiptImage } from './storage';
 import type { DocumentSnapshot } from 'firebase/firestore';
 
+// Helper to safely convert Firestore data to ISO string
+const safeToISOString = (dateInput: any, fieldName: string, docId: string): string => {
+  if (!dateInput) {
+    console.warn(`Timestamp field '${fieldName}' is missing or null for document ID '${docId}'. Defaulting to epoch.`);
+    return new Date(0).toISOString(); // Return epoch if input is null or undefined
+  }
+  if (dateInput instanceof Timestamp) {
+    return dateInput.toDate().toISOString();
+  }
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) {
+    console.warn(`Invalid date encountered for field '${fieldName}' in document ID '${docId}':`, dateInput, `. Defaulting to epoch.`);
+    return new Date(0).toISOString(); // Return epoch for invalid dates
+  }
+  return date.toISOString();
+};
+
 
 // --- Transaction Functions ---
 
 const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): Transaction => {
   const data = snapshot.data();
-  if (!data) throw new Error("Transaction data not found.");
+  if (!data) throw new Error("Transaction data not found for snapshot ID: " + snapshot.id);
   return {
     id: snapshot.id,
     userId: data.userId,
     amount: data.amount,
-    date: (data.date instanceof Timestamp ? data.date.toDate() : new Date(data.date)).toISOString(),
-    categoryId: data.categoryId, // Stores category name
+    date: safeToISOString(data.date, 'date', snapshot.id),
+    categoryId: data.categoryId,
     description: data.description,
     type: data.type,
     paymentMethod: data.paymentMethod,
     photoUrl: data.photoUrl,
     location: data.location,
-    createdAt: (data.createdAt instanceof Timestamp ? data.createdAt.toDate() : new Date(data.createdAt)).toISOString(),
-    updatedAt: (data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : new Date(data.updatedAt)).toISOString(),
+    createdAt: safeToISOString(data.createdAt, 'createdAt', snapshot.id),
+    updatedAt: safeToISOString(data.updatedAt, 'updatedAt', snapshot.id),
   } as Transaction;
 };
 
@@ -84,7 +101,7 @@ export async function getTransactionById(userId: string, transactionId: string):
     const docRef = doc(db, 'users', userId, 'transactions', transactionId);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
-      return transactionFromFirestore(docSnap as QueryDocumentSnapshot<DocumentData>);
+      return transactionFromFirestore(docSnap as DocumentSnapshot<DocumentData>); // Cast here
     } else {
       return null;
     }
@@ -142,18 +159,19 @@ export async function deleteTransaction(userId: string, transactionId: string): 
 
 const budgetFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData>): Budget => {
   const data = snapshot.data();
+  if (!data) throw new Error("Budget data not found for snapshot ID: " + snapshot.id);
   return {
     id: snapshot.id,
     userId: data.userId,
     name: data.name,
-    categoryId: data.categoryId, // Stores category name
+    categoryId: data.categoryId,
     amountBudgeted: data.amountBudgeted,
     currentSpent: data.currentSpent,
-    startDate: (data.startDate instanceof Timestamp ? data.startDate.toDate() : new Date(data.startDate)).toISOString(),
-    endDate: data.endDate ? (data.endDate instanceof Timestamp ? data.endDate.toDate() : new Date(data.endDate)).toISOString() : null,
+    startDate: safeToISOString(data.startDate, 'startDate', snapshot.id),
+    endDate: data.endDate ? safeToISOString(data.endDate, 'endDate', snapshot.id) : null,
     type: data.type,
-    createdAt: (data.createdAt instanceof Timestamp ? data.createdAt.toDate() : new Date(data.createdAt)).toISOString(),
-    updatedAt: (data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : new Date(data.updatedAt)).toISOString(),
+    createdAt: safeToISOString(data.createdAt, 'createdAt', snapshot.id),
+    updatedAt: safeToISOString(data.updatedAt, 'updatedAt', snapshot.id),
   } as Budget;
 };
 
@@ -231,14 +249,14 @@ export async function deleteBudget(userId: string, budgetId: string): Promise<vo
 
 const categoryFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): Category => {
   const data = snapshot.data();
-  if (!data) throw new Error("Category data not found.");
+  if (!data) throw new Error("Category data not found for snapshot ID: " + snapshot.id);
   return {
     id: snapshot.id,
     userId: data.userId,
     name: data.name,
     type: data.type,
-    createdAt: (data.createdAt instanceof Timestamp ? data.createdAt.toDate() : new Date(data.createdAt)).toISOString(),
-    updatedAt: (data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : new Date(data.updatedAt)).toISOString(),
+    createdAt: safeToISOString(data.createdAt, 'createdAt', snapshot.id),
+    updatedAt: safeToISOString(data.updatedAt, 'updatedAt', snapshot.id),
   } as Category;
 };
 
@@ -246,7 +264,6 @@ export async function addCategory(userId: string, categoryData: NewCategoryData)
   if (!userId) throw new Error('User ID is required to add a category.');
   if (!categoryData.name || !categoryData.type) throw new Error('Category name and type are required.');
 
-  // Check for existing category with the same name and type for this user
   const categoriesRef = collection(db, 'users', userId, 'categories');
   const q = query(categoriesRef, where("name", "==", categoryData.name), where("type", "==", categoryData.type));
   const querySnapshot = await getDocs(q);
@@ -258,9 +275,9 @@ export async function addCategory(userId: string, categoryData: NewCategoryData)
     const dataToSave: FirestoreCategoryData = {
       name: categoryData.name,
       type: categoryData.type,
-      userId, // Storing userId for potential cross-user queries if rules change, though primarily relying on path
-      createdAt: serverTimestamp() as any, // Cast to any to satisfy Timestamp vs Date discrepancy temporarily
-      updatedAt: serverTimestamp() as any,
+      userId,
+      createdAt: serverTimestamp() as Timestamp, // serverTimestamp is fine here
+      updatedAt: serverTimestamp() as Timestamp,
     };
     const docRef = await addDoc(collection(db, 'users', userId, 'categories'), dataToSave);
     return docRef.id;
@@ -284,8 +301,6 @@ export async function getUserCategories(userId: string): Promise<Category[]> {
 
 export async function deleteCategory(userId: string, categoryId: string): Promise<void> {
   if (!userId || !categoryId) throw new Error('User ID and Category ID are required to delete a category.');
-  // Note: Consider implications if transactions/budgets use this category name.
-  // For now, we just delete the category document.
   try {
     const docRef = doc(db, 'users', userId, 'categories', categoryId);
     await deleteDoc(docRef);
@@ -305,22 +320,22 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
       const data = docSnap.data();
-      // Ensure updatedAt is a string
+      if (!data) return null; // Should not happen if docSnap.exists() is true
+      
       const settingsData: UserSettings = {
-        notifications: data.notifications,
-        appearance: data.appearance,
-        updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt.toDate().toISOString() : data.updatedAt,
+        notifications: data.notifications || { budgetAlerts: true, billReminders: false, dailySummary: true }, // Provide default if missing
+        appearance: data.appearance, // appearance can be optional
+        updatedAt: safeToISOString(data.updatedAt, 'updatedAt', docSnap.id),
       };
       return settingsData;
     }
+    // If no settings document exists, return default structure or null
+    // For now, returning null, UI should handle default states.
+    // Alternatively, create a default settings doc here if it doesn't exist.
     return null;
   } catch (error) {
     console.error("Error getting user settings: ", error);
-    // It's better to throw the error or return a specific error object
-    // rather than null if the operation itself failed,
-    // but for now, returning null to match existing pattern.
-    // Consider improving error propagation.
-    throw error; // Or return a custom error object / null as per app's error handling strategy
+    throw error;
   }
 }
 
@@ -328,10 +343,10 @@ export async function updateUserNotificationSettings(userId: string, notificatio
   if (!userId) throw new Error('User ID is required to update notification settings.');
   try {
     const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
-    // serverTimestamp() will correctly be handled by Firestore
     await setDoc(settingsDocRef, { notifications: notificationSettings, updatedAt: serverTimestamp() }, { merge: true });
   } catch (error) {
     console.error("Error updating notification settings: ", error);
     throw error;
   }
 }
+    
