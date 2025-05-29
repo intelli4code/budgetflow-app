@@ -10,9 +10,10 @@ import {
   signOut as firebaseSignOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  updateProfile, // Added for updating user profile
   AuthError
 } from 'firebase/auth';
-import { auth } from '@/lib/firebase/config'; // Assuming db is also exported if needed for user profiles
+import { auth } from '@/lib/firebase/config';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 
@@ -23,6 +24,7 @@ interface AuthContextType {
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   signupWithEmail: (email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateUserProfileName: (newName: string) => Promise<void>; // Added
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
@@ -59,8 +61,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         case 'auth/popup-closed-by-user':
             message = 'Google Sign-In cancelled by user.';
             break;
+        case 'auth/requires-recent-login':
+            message = 'This operation is sensitive and requires recent authentication. Please log in again.';
+            break;
         default:
-          message = error.message || 'Failed to authenticate.';
+          message = error.message || `Failed to ${context}.`;
       }
     }
     toast({ title: `Error ${context}`, description: message, variant: 'destructive' });
@@ -71,11 +76,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      // User state will be updated by onAuthStateChanged
       toast({ title: 'Login Successful', description: 'Welcome back!' });
       router.push('/'); 
     } catch (error) {
       handleAuthError(error as AuthError, 'logging in with Google');
+    } finally {
       setLoading(false);
     }
   };
@@ -88,6 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       router.push('/');
     } catch (error) {
       handleAuthError(error as AuthError, 'logging in');
+    } finally {
       setLoading(false);
     }
   }
@@ -96,11 +102,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await createUserWithEmailAndPassword(auth, email, pass);
-      // User will be automatically signed in, onAuthStateChanged will update user state
       toast({ title: 'Signup Successful', description: 'Welcome to BudgetFlow!' });
       router.push('/');
     } catch (error) {
       handleAuthError(error as AuthError, 'signing up');
+    } finally {
       setLoading(false);
     }
   }
@@ -114,11 +120,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       router.push('/login');
     } catch (error) {
       handleAuthError(error as AuthError, 'logging out');
+    } finally {
       setLoading(false);
     }
   };
 
-  const value = { user, loading, loginWithGoogle, loginWithEmail, signupWithEmail, logout };
+  const updateUserProfileName = async (newName: string) => {
+    if (!auth.currentUser) {
+      toast({ title: "Error", description: "You must be logged in to update your profile.", variant: "destructive" });
+      return;
+    }
+    try {
+      await updateProfile(auth.currentUser, { displayName: newName });
+      // Manually update the user state as onAuthStateChanged might not fire immediately for profile updates
+      setUser(auth.currentUser ? { ...auth.currentUser, displayName: newName } : null);
+      toast({ title: "Profile Updated", description: "Your display name has been updated." });
+    } catch (error) {
+      handleAuthError(error as AuthError, "updating profile name");
+    }
+  };
+
+  const value = { user, loading, loginWithGoogle, loginWithEmail, signupWithEmail, logout, updateUserProfileName };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

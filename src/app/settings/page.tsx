@@ -9,47 +9,159 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck } from "lucide-react";
-import Link from "next/link"; // Import Link for navigation
+import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle } from "lucide-react";
+import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/hooks/use-theme';
+import type { NotificationSettings } from '@/types';
+import { getUserSettings, updateUserNotificationSettings } from '@/lib/firebase/firestore';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface NavLinkProps {
   href: string;
   icon: React.ElementType;
   label: string;
+  onClick?: (event: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => void;
 }
 
-const SettingsNavLink: React.FC<NavLinkProps> = ({ href, icon: Icon, label }) => (
-  <Button variant="ghost" className="w-full justify-start" asChild>
-    <Link href={href}>
-      <Icon className="mr-2 h-4 w-4" /> {label}
-    </Link>
-  </Button>
-);
+const SettingsNavLink: React.FC<NavLinkProps> = ({ href, icon: Icon, label, onClick }) => {
+  const handleClick = (event: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
+    if (onClick) {
+      onClick(event);
+    } else if (href.startsWith("#")) {
+      event.preventDefault();
+      const targetId = href.substring(1);
+      const targetElement = document.getElementById(targetId);
+      if (targetElement) {
+        targetElement.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+  };
+  return (
+    <Button variant="ghost" className="w-full justify-start" asChild={!href.startsWith("#")}>
+      {href.startsWith("#") ? (
+        <a href={href} onClick={handleClick} className="flex items-center w-full h-full px-4 py-2">
+            <Icon className="mr-2 h-4 w-4" /> {label}
+        </a>
+      ) : (
+        <Link href={href}>
+          <Icon className="mr-2 h-4 w-4" /> {label}
+        </Link>
+      )}
+    </Button>
+  );
+};
+
 
 export default function SettingsPage() {
   const { toast } = useToast();
+  const { user, updateUserProfileName, loading: authLoading } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const queryClient = useQueryClient();
+
+  const [profileName, setProfileName] = React.useState(user?.displayName || '');
+  
+  // State for notification preferences
+  const [budgetAlerts, setBudgetAlerts] = React.useState(true);
+  const [billReminders, setBillReminders] = React.useState(false);
+  const [dailySummary, setDailySummary] = React.useState(true);
+
+  React.useEffect(() => {
+    if (user?.displayName) {
+      setProfileName(user.displayName);
+    }
+  }, [user?.displayName]);
+
+  // Fetch existing settings
+  const { data: userSettings, isLoading: settingsLoading, error: settingsError } = useQuery<UserSettings | null, Error>({
+    queryKey: ['userSettings', user?.uid],
+    queryFn: () => {
+      if (!user?.uid) return Promise.resolve(null);
+      return getUserSettings(user.uid);
+    },
+    enabled: !!user && !authLoading,
+    onSuccess: (data) => {
+      if (data?.notifications) {
+        setBudgetAlerts(data.notifications.budgetAlerts);
+        setBillReminders(data.notifications.billReminders);
+        setDailySummary(data.notifications.dailySummary);
+      }
+      // Theme is handled by useTheme hook for immediate effect from localStorage
+    }
+  });
+
+  const profileMutation = useMutation({
+    mutationFn: async (newName: string) => {
+      await updateUserProfileName(newName);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Saving Profile", description: error.message || "Could not update profile.", variant: "destructive" });
+    },
+  });
+
+  const notificationMutation = useMutation({
+    mutationFn: async (newSettings: NotificationSettings) => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      await updateUserNotificationSettings(user.uid, newSettings);
+    },
+    onSuccess: () => {
+      toast({ title: "Preferences Saved", description: "Notification preferences have been updated." });
+      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Saving Preferences", description: error.message || "Could not save notification preferences.", variant: "destructive" });
+    },
+  });
+
 
   const handleSaveProfile = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // In a real app, you'd save to Firestore here
-    toast({ title: "Profile Saved", description: "Your profile information has been updated." });
+    if (profileName !== user?.displayName) {
+      profileMutation.mutate(profileName);
+    } else {
+      toast({ title: "Profile Unchanged", description: "No changes to save.", variant: "default" });
+    }
   };
 
   const handleSaveNotificationPreferences = () => {
-    // In a real app, you'd save to Firestore here
-    toast({ title: "Preferences Saved", description: "Notification preferences have been updated." });
-  };
-
-  const handleSaveAppearance = () => {
-    // In a real app, you'd save theme preference to localStorage/context/Firestore
-    toast({ title: "Appearance Saved", description: "Theme settings have been updated." });
+    const newSettings: NotificationSettings = { budgetAlerts, billReminders, dailySummary };
+    notificationMutation.mutate(newSettings);
   };
   
+  const handleThemeChange = (value: string) => {
+    setTheme(value as 'light' | 'dark' | 'system');
+    // Toast for theme is optional as it applies immediately
+    toast({ title: "Appearance Updated", description: `Theme set to ${value}.`});
+  };
+
   const handleComingSoon = (featureName: string) => {
     toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant: "default" });
   };
+  
+  if (authLoading || (settingsLoading && user)) {
+    return (
+      <div className="container mx-auto space-y-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="text-muted-foreground mt-4">Loading settings...</p>
+      </div>
+    );
+  }
+
+  if (settingsError) {
+     return (
+      <div className="container mx-auto space-y-8">
+        <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
+        <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>Error loading settings</AlertTitle>
+            <AlertDescription>{settingsError.message}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
 
   return (
     <div className="container mx-auto space-y-8">
@@ -58,7 +170,7 @@ export default function SettingsPage() {
       <div className="grid gap-8 md:grid-cols-3">
         <div className="md:col-span-1">
           <h2 className="text-xl font-semibold mb-2">Navigation</h2>
-          <nav className="space-y-1 sticky top-20"> {/* Added sticky for better UX on scroll */}
+          <nav className="space-y-1 sticky top-20">
             <SettingsNavLink href="#profile" icon={UserCircle} label="Profile" />
             <SettingsNavLink href="#notifications" icon={Bell} label="Notifications" />
             <SettingsNavLink href="#appearance" icon={Palette} label="Appearance" />
@@ -69,7 +181,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="md:col-span-2 space-y-8">
-          <Card id="profile" className="shadow-lg scroll-mt-20"> {/* Added scroll-mt for sticky header offset */}
+          <Card id="profile" className="shadow-lg scroll-mt-20">
             <CardHeader>
               <CardTitle className="flex items-center"><UserCircle className="mr-2 h-5 w-5 text-primary" />Profile Settings</CardTitle>
               <CardDescription>Update your personal information.</CardDescription>
@@ -78,13 +190,21 @@ export default function SettingsPage() {
               <form onSubmit={handleSaveProfile} className="space-y-4">
                 <div className="space-y-1">
                   <Label htmlFor="name">Name</Label>
-                  <Input id="name" defaultValue="Demo User" />
+                  <Input 
+                    id="name" 
+                    value={profileName} 
+                    onChange={(e) => setProfileName(e.target.value)} 
+                    disabled={profileMutation.isPending}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" defaultValue="demo@budgetflow.app" disabled /> {/* Email usually not editable directly */}
+                  <Input id="email" type="email" value={user?.email || ''} disabled />
                 </div>
-                <Button type="submit"><Save className="mr-2 h-4 w-4" />Save Profile</Button>
+                <Button type="submit" disabled={profileMutation.isPending}>
+                  {profileMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                  Save Profile
+                </Button>
               </form>
             </CardContent>
           </Card>
@@ -102,7 +222,12 @@ export default function SettingsPage() {
                     Receive notifications when approaching or exceeding budget limits.
                   </span>
                 </Label>
-                <Switch id="budgetAlerts" defaultChecked />
+                <Switch 
+                  id="budgetAlerts" 
+                  checked={budgetAlerts} 
+                  onCheckedChange={setBudgetAlerts}
+                  disabled={notificationMutation.isPending}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <Label htmlFor="billReminders" className="flex flex-col space-y-1">
@@ -111,7 +236,12 @@ export default function SettingsPage() {
                     Get reminders for upcoming bill payments.
                   </span>
                 </Label>
-                <Switch id="billReminders" />
+                <Switch 
+                  id="billReminders" 
+                  checked={billReminders}
+                  onCheckedChange={setBillReminders}
+                  disabled={notificationMutation.isPending}
+                />
               </div>
                <div className="flex items-center justify-between">
                 <Label htmlFor="dailySummary" className="flex flex-col space-y-1">
@@ -120,9 +250,17 @@ export default function SettingsPage() {
                     Get a summary of your spending at the end of each day.
                   </span>
                 </Label>
-                <Switch id="dailySummary" defaultChecked />
+                <Switch 
+                  id="dailySummary" 
+                  checked={dailySummary}
+                  onCheckedChange={setDailySummary}
+                  disabled={notificationMutation.isPending}
+                />
               </div>
-              <Button type="button" onClick={handleSaveNotificationPreferences}><Save className="mr-2 h-4 w-4" />Save Preferences</Button>
+              <Button type="button" onClick={handleSaveNotificationPreferences} disabled={notificationMutation.isPending}>
+                {notificationMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save Preferences
+              </Button>
             </CardContent>
           </Card>
 
@@ -134,29 +272,31 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div>
                 <Label className="mb-2 block">Theme</Label>
-                <RadioGroup defaultValue="system" className="grid grid-cols-3 gap-4">
+                <RadioGroup value={theme} onValueChange={handleThemeChange} className="grid grid-cols-3 gap-4">
                   <div>
                     <RadioGroupItem value="light" id="light" className="peer sr-only" />
-                    <Label htmlFor="light" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                    <Label htmlFor="light" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer">
                       Light
                     </Label>
                   </div>
                   <div>
                     <RadioGroupItem value="dark" id="dark" className="peer sr-only" />
-                    <Label htmlFor="dark" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                    <Label htmlFor="dark" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer">
                       Dark
                     </Label>
                   </div>
                   <div>
                     <RadioGroupItem value="system" id="system" className="peer sr-only" />
-                    <Label htmlFor="system" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary">
+                    <Label htmlFor="system" className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer">
                       System
                     </Label>
                   </div>
                 </RadioGroup>
-                 <p className="text-sm text-muted-foreground mt-2">Actual theme switching logic is not yet implemented.</p>
               </div>
-              <Button type="button" onClick={handleSaveAppearance}><Save className="mr-2 h-4 w-4" />Save Appearance</Button>
+              {/* "Save Appearance" button is mostly for show as theme changes immediately via localStorage */}
+              {/* <Button type="button" onClick={() => toast({ title: "Appearance Updated", description: "Theme preferences applied."})}>
+                <Save className="mr-2 h-4 w-4" />Save Appearance (Theme applies instantly)
+              </Button> */}
             </CardContent>
           </Card>
           
@@ -167,7 +307,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
                 <p className="text-muted-foreground mb-4">View, add, edit, or delete your spending and income categories. This helps in accurate tracking and analysis.</p>
-                <Button onClick={() => handleComingSoon('Category')}><ListPlus className="mr-2 h-4 w-4"/>Manage Categories</Button>
+                <Button onClick={() => handleComingSoon('Category Management')}><ListPlus className="mr-2 h-4 w-4"/>Manage Categories</Button>
             </CardContent>
           </Card>
 
@@ -178,7 +318,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
                 <p className="text-muted-foreground mb-4">Securely connect your financial accounts to automatically import transactions or manage manual accounts.</p>
-                <Button onClick={() => handleComingSoon('Account')}><CreditCard className="mr-2 h-4 w-4"/>Manage Accounts</Button>
+                <Button onClick={() => handleComingSoon('Account Management')}><CreditCard className="mr-2 h-4 w-4"/>Manage Accounts</Button>
             </CardContent>
           </Card>
 
@@ -205,7 +345,7 @@ export default function SettingsPage() {
                         <ShieldCheck className="mr-2 h-5 w-5 text-green-500"/> 
                         <span>2FA Status: Not Configured</span>
                     </div>
-                    <Button variant="outline" onClick={() => handleComingSoon('Two-Factor Authentication')} disabled>Enable 2FA</Button>
+                    <Button variant="outline" onClick={() => handleComingSoon('Two-Factor Authentication')}>Enable 2FA</Button>
                 </div>
               </div>
                <p className="text-sm text-muted-foreground">More security options will be available soon.</p>
@@ -220,4 +360,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-

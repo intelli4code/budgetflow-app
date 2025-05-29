@@ -66,3 +66,20 @@ export interface PastTransaction {
 // Utility type for data being sent to Firestore (omits id, userId is handled by path)
 export type FirestoreTransactionData = Omit<Transaction, 'id' | 'userId'>;
 export type FirestoreBudgetData = Omit<Budget, 'id' | 'userId'>;
+
+// Settings Types
+export interface NotificationSettings {
+  budgetAlerts: boolean;
+  billReminders: boolean;
+  dailySummary: boolean;
+}
+
+export interface AppearanceSettings {
+  theme: 'light' | 'dark' | 'system';
+}
+
+export interface UserSettings {
+  notifications: NotificationSettings;
+  appearance?: AppearanceSettings; // Optional for now, as theme is client-side first
+  // other settings can be added here
+}
