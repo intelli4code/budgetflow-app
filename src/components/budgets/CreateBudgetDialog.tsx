@@ -21,7 +21,7 @@ const budgetFormSchema = z.object({
   name: z.string().min(1, 'Budget name is required'),
   amountBudgeted: z.coerce.number().positive('Amount must be positive'),
   type: z.enum(['monthly', 'savings_goal', 'one_time']).default('monthly'),
-  categoryId: z.string().optional(),
+  categoryId: z.string().optional(), // Empty string means "Overall Budget"
   startDate: z.date({ required_error: 'Start date is required' }),
   endDate: z.date().optional(),
   currentSpent: z.number().default(0),
@@ -44,6 +44,8 @@ interface CreateBudgetDialogProps {
   initialData?: Partial<Budget>;
 }
 
+const OVERALL_BUDGET_VALUE = "_OVERALL_BUDGET_"; // Special value for "Overall Budget"
+
 export default function CreateBudgetDialog({ isOpen, onClose, onAddBudget, initialData }: CreateBudgetDialogProps) {
   const form = useForm<BudgetFormValues>({
     resolver: zodResolver(budgetFormSchema),
@@ -51,7 +53,7 @@ export default function CreateBudgetDialog({ isOpen, onClose, onAddBudget, initi
       name: initialData?.name || '',
       amountBudgeted: initialData?.amountBudgeted || undefined,
       type: initialData?.type || 'monthly',
-      categoryId: initialData?.categoryId || '',
+      categoryId: initialData?.categoryId || '', // Form stores "" for Overall Budget
       startDate: initialData?.startDate ? new Date(initialData.startDate) : new Date(),
       endDate: initialData?.endDate ? new Date(initialData.endDate) : undefined,
       currentSpent: initialData?.currentSpent || 0,
@@ -71,7 +73,6 @@ export default function CreateBudgetDialog({ isOpen, onClose, onAddBudget, initi
     onClose();
   };
 
-  // Reset form when dialog opens/closes or initialData changes
   React.useEffect(() => {
     if (isOpen) {
       reset({
@@ -127,17 +128,26 @@ export default function CreateBudgetDialog({ isOpen, onClose, onAddBudget, initi
             />
           </div>
 
-          {budgetType !== 'savings_goal' && ( // Category might not be relevant for overall savings goal
+          {budgetType !== 'savings_goal' && (
             <div>
               <Label htmlFor="categoryId">Category (Optional)</Label>
               <Controller
                 name="categoryId"
                 control={control}
                 render={({ field }) => (
-                  <Select onValueChange={field.onChange} value={field.value || ''}>
+                  <Select 
+                    onValueChange={(selectedValue) => {
+                      if (selectedValue === OVERALL_BUDGET_VALUE) {
+                        field.onChange(''); // Store empty string in form for "Overall Budget"
+                      } else {
+                        field.onChange(selectedValue);
+                      }
+                    }} 
+                    value={field.value === '' ? OVERALL_BUDGET_VALUE : field.value} // Map form's "" to special value for Select
+                  >
                     <SelectTrigger id="categoryId"><SelectValue placeholder="Select category (optional)" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Overall Budget</SelectItem>
+                      <SelectItem value={OVERALL_BUDGET_VALUE}>Overall Budget</SelectItem>
                       {CATEGORY_SUGGESTIONS.map(cat => (
                         <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                       ))}

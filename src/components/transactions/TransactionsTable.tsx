@@ -15,10 +15,12 @@ interface TransactionsTableProps {
   transactions: Transaction[];
 }
 
+const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_"; // Special value for "All Categories"
+
 export default function TransactionsTable({ transactions: initialTransactions }: TransactionsTableProps) {
   const [transactions, setTransactions] = _React.useState(initialTransactions);
   const [filterDate, setFilterDate] = _React.useState('');
-  const [filterCategory, setFilterCategory] = _React.useState('');
+  const [filterCategory, setFilterCategory] = _React.useState(''); // This will be "" for "All Categories"
   const [searchTerm, setSearchTerm] = _React.useState('');
 
 
@@ -33,13 +35,21 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     console.log("Editing transaction:", id);
   };
 
+  const handleCategoryFilterChange = (selectedValue: string) => {
+    if (selectedValue === ALL_CATEGORIES_VALUE) {
+      setFilterCategory(""); // Set to empty string for actual filtering logic
+    } else {
+      setFilterCategory(selectedValue);
+    }
+  };
+
   const filteredTransactions = _React.useMemo(() => {
     return transactions
       .filter(transaction => {
         const transactionDate = format(parseISO(transaction.date), 'yyyy-MM-dd');
         return filterDate ? transactionDate === filterDate : true;
       })
-      .filter(transaction => filterCategory ? transaction.categoryId === filterCategory : true)
+      .filter(transaction => filterCategory ? transaction.categoryId === filterCategory : true) // filterCategory="" means no category filter
       .filter(transaction => transaction.description.toLowerCase().includes(searchTerm.toLowerCase()));
   }, [transactions, filterDate, filterCategory, searchTerm]);
 
@@ -65,12 +75,15 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                 onChange={(e) => setFilterDate(e.target.value)}
                 className="max-w-xs"
             />
-            <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <Select 
+              value={filterCategory === "" ? ALL_CATEGORIES_VALUE : filterCategory} 
+              onValueChange={handleCategoryFilterChange}
+            >
                 <SelectTrigger className="max-w-xs">
                     <SelectValue placeholder="Filter by category" />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="">All Categories</SelectItem>
+                    <SelectItem value={ALL_CATEGORIES_VALUE}>All Categories</SelectItem>
                     {uniqueCategories.map(category => (
                         <SelectItem key={category} value={category}>{category}</SelectItem>
                     ))}
