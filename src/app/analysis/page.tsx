@@ -135,19 +135,19 @@ export default function AnalysisPage() {
       <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
 
       <Tabs defaultValue="spendingBreakdown" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4 mb-6">
-          <TabsTrigger value="spendingBreakdown">Spending Breakdown</TabsTrigger>
-          <TabsTrigger value="spendingTrends">Spending Trends</TabsTrigger>
-          <TabsTrigger value="incomeVsExpense">Income vs. Expense</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-3 sm:gap-4 mb-6">
+          <TabsTrigger className="text-xs" value="spendingBreakdown">Spending Breakdown</TabsTrigger>
+          <TabsTrigger className="text-xs" value="spendingTrends">Spending Trends</TabsTrigger>
+          <TabsTrigger className="text-xs" value="incomeVsExpense">Income vs. Expense</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="spendingBreakdown">
+        <TabsContent value="spendingBreakdown" >
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Spending by Category</CardTitle>
               <CardDescription>Distribution of your expenses across categories this month ({format(new Date(), "MMMM yyyy")}).</CardDescription>
             </CardHeader>
-            <CardContent className="h-[300px] sm:h-[350px] w-full">
+            <CardContent className="h-[300px] sm:h-[350px] w-full ">
             {analysisData.spendingByCategoryData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -177,7 +177,7 @@ export default function AnalysisPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="spendingTrends">
+        <TabsContent value="spendingTrends" >
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Monthly Spending Trend</CardTitle>

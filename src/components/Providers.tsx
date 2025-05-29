@@ -5,16 +5,17 @@ import * as _React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { Toaster } from '@/components/ui/toaster';
-import { useTheme } from '@/hooks/use-theme'; // Import useTheme
+import { useTheme } from '@/hooks/use-theme';
+import { GlobalLoadingProvider } from '@/contexts/GlobalLoadingContext'; // Added
+import GlobalLoadingDialog from '@/components/shared/GlobalLoadingDialog'; // Added
 
 interface ProvidersProps {
   children: _React.ReactNode;
 }
 
-// This component ensures useTheme hook runs on the client to apply the theme
 function ThemeInitializer() {
-  useTheme(); // Initialize and apply theme
-  return null; // This component doesn't render anything itself
+  useTheme(); 
+  return null;
 }
 
 export default function Providers({ children }: ProvidersProps) {
@@ -23,9 +24,12 @@ export default function Providers({ children }: ProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ThemeInitializer /> {/* Add ThemeInitializer here */}
-        {children}
-        <Toaster />
+        <GlobalLoadingProvider> {/* Added */}
+          <ThemeInitializer /> 
+          {children}
+          <Toaster />
+          <GlobalLoadingDialog /> {/* Added */}
+        </GlobalLoadingProvider> {/* Added */}
       </AuthProvider>
     </QueryClientProvider>
   );
