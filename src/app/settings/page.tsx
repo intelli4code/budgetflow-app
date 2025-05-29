@@ -9,14 +9,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle } from "lucide-react";
+import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
-import type { NotificationSettings } from '@/types';
-import { getUserSettings, updateUserNotificationSettings } from '@/lib/firebase/firestore';
+import type { NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
+import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory } from '@/lib/firebase/firestore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface NavLinkProps {
@@ -62,8 +64,9 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
 
   const [profileName, setProfileName] = React.useState(user?.displayName || '');
+  const [newCategoryName, setNewCategoryName] = React.useState('');
+  const [newCategoryType, setNewCategoryType] = React.useState<TransactionType>('expense');
   
-  // State for notification preferences
   const [budgetAlerts, setBudgetAlerts] = React.useState(true);
   const [billReminders, setBillReminders] = React.useState(false);
   const [dailySummary, setDailySummary] = React.useState(true);
@@ -74,7 +77,6 @@ export default function SettingsPage() {
     }
   }, [user?.displayName]);
 
-  // Fetch existing settings
   const { data: userSettings, isLoading: settingsLoading, error: settingsError } = useQuery<UserSettings | null, Error>({
     queryKey: ['userSettings', user?.uid],
     queryFn: () => {
@@ -88,8 +90,16 @@ export default function SettingsPage() {
         setBillReminders(data.notifications.billReminders);
         setDailySummary(data.notifications.dailySummary);
       }
-      // Theme is handled by useTheme hook for immediate effect from localStorage
     }
+  });
+
+  const { data: categories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error>({
+    queryKey: ['userCategories', user?.uid],
+    queryFn: () => {
+      if (!user?.uid) return Promise.resolve([]);
+      return getUserCategories(user.uid);
+    },
+    enabled: !!user && !authLoading,
   });
 
   const profileMutation = useMutation({
@@ -115,9 +125,41 @@ export default function SettingsPage() {
     },
   });
 
+  const addCategoryMutation = useMutation({
+    mutationFn: (categoryData: NewCategoryData) => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      return addCategory(user.uid, categoryData);
+    },
+    onSuccess: () => {
+      toast({ title: "Category Added", description: "New category successfully created." });
+      queryClient.invalidateQueries({ queryKey: ['userCategories', user?.uid] });
+      setNewCategoryName('');
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Adding Category", description: error.message || "Could not add category.", variant: "destructive" });
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: (categoryId: string) => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      return deleteCategory(user.uid, categoryId);
+    },
+    onSuccess: () => {
+      toast({ title: "Category Deleted", description: "Category successfully removed." });
+      queryClient.invalidateQueries({ queryKey: ['userCategories', user?.uid] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Deleting Category", description: error.message || "Could not delete category.", variant: "destructive" });
+    },
+  });
 
   const handleSaveProfile = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (profileName.trim() === '') {
+      toast({ title: "Profile Error", description: "Name cannot be empty.", variant: "destructive"});
+      return;
+    }
     if (profileName !== user?.displayName) {
       profileMutation.mutate(profileName);
     } else {
@@ -132,15 +174,25 @@ export default function SettingsPage() {
   
   const handleThemeChange = (value: string) => {
     setTheme(value as 'light' | 'dark' | 'system');
-    // Toast for theme is optional as it applies immediately
     toast({ title: "Appearance Updated", description: `Theme set to ${value}.`});
+  };
+
+  const handleAddCategory = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newCategoryName.trim()) {
+      toast({ title: "Category Error", description: "Category name cannot be empty.", variant: "destructive" });
+      return;
+    }
+    addCategoryMutation.mutate({ name: newCategoryName.trim(), type: newCategoryType });
   };
 
   const handleComingSoon = (featureName: string) => {
     toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant: "default" });
   };
   
-  if (authLoading || (settingsLoading && user)) {
+  const isLoading = authLoading || (settingsLoading && user) || (categoriesLoading && user);
+
+  if (isLoading) {
     return (
       <div className="container mx-auto space-y-8 flex flex-col items-center justify-center min-h-[calc(100vh-200px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -149,19 +201,21 @@ export default function SettingsPage() {
     );
   }
 
-  if (settingsError) {
+  if (settingsError || categoriesError) {
      return (
       <div className="container mx-auto space-y-8">
         <PageHeader title="Settings" description="Manage your account, preferences, and application settings." />
         <Alert variant="destructive">
             <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Error loading settings</AlertTitle>
-            <AlertDescription>{settingsError.message}</AlertDescription>
+            <AlertTitle>Error loading settings data</AlertTitle>
+            <AlertDescription>{settingsError?.message || categoriesError?.message}</AlertDescription>
         </Alert>
       </div>
     );
   }
 
+  const expenseCategories = categories?.filter(c => c.type === 'expense') || [];
+  const incomeCategories = categories?.filter(c => c.type === 'income') || [];
 
   return (
     <div className="container mx-auto space-y-8">
@@ -293,21 +347,122 @@ export default function SettingsPage() {
                   </div>
                 </RadioGroup>
               </div>
-              {/* "Save Appearance" button is mostly for show as theme changes immediately via localStorage */}
-              {/* <Button type="button" onClick={() => toast({ title: "Appearance Updated", description: "Theme preferences applied."})}>
-                <Save className="mr-2 h-4 w-4" />Save Appearance (Theme applies instantly)
-              </Button> */}
             </CardContent>
           </Card>
           
           <Card id="categories" className="shadow-lg scroll-mt-20">
             <CardHeader>
               <CardTitle className="flex items-center"><ListPlus className="mr-2 h-5 w-5 text-primary" />Manage Categories</CardTitle>
-              <CardDescription>Customize your transaction categories for income and expenses.</CardDescription>
+              <CardDescription>Add, view, or delete your income and expense categories.</CardDescription>
             </CardHeader>
             <CardContent>
-                <p className="text-muted-foreground mb-4">View, add, edit, or delete your spending and income categories. This helps in accurate tracking and analysis.</p>
-                <Button onClick={() => handleComingSoon('Category Management')}><ListPlus className="mr-2 h-4 w-4"/>Manage Categories</Button>
+              <form onSubmit={handleAddCategory} className="flex items-end gap-2 mb-6">
+                <div className="flex-grow">
+                  <Label htmlFor="newCategoryName">New Category Name</Label>
+                  <Input 
+                    id="newCategoryName" 
+                    value={newCategoryName} 
+                    onChange={(e) => setNewCategoryName(e.target.value)} 
+                    placeholder="e.g., Groceries, Salary"
+                    disabled={addCategoryMutation.isPending}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="newCategoryType">Type</Label>
+                  <Select 
+                    value={newCategoryType} 
+                    onValueChange={(value) => setNewCategoryType(value as TransactionType)}
+                    disabled={addCategoryMutation.isPending}
+                  >
+                    <SelectTrigger id="newCategoryType" className="w-[120px]">
+                      <SelectValue placeholder="Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="expense">Expense</SelectItem>
+                      <SelectItem value="income">Income</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="submit" disabled={addCategoryMutation.isPending}>
+                  {addCategoryMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Add"}
+                </Button>
+              </form>
+
+              {categoriesLoading && <div className="text-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /> <p>Loading categories...</p></div>}
+              {categoriesError && <p className="text-destructive">Error loading categories: {categoriesError.message}</p>}
+              
+              {!categoriesLoading && !categoriesError && (
+                <>
+                  <div className="space-y-4">
+                    <div>
+                      <h4 className="font-semibold mb-2 text-lg">Expense Categories</h4>
+                      {expenseCategories.length > 0 ? (
+                        <ul className="space-y-2">
+                          {expenseCategories.map(cat => (
+                            <li key={cat.id} className="flex justify-between items-center p-2 border rounded-md">
+                              <span>{cat.name}</span>
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" disabled={deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id}>
+                                    {deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4"/>}
+                                  </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete Category "{cat.name}"?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      This action cannot be undone. Transactions using this category will not be automatically reassigned.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => deleteCategoryMutation.mutate(cat.id)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="text-muted-foreground">No expense categories yet.</p>}
+                    </div>
+                    <Separator />
+                    <div>
+                      <h4 className="font-semibold mb-2 text-lg">Income Categories</h4>
+                      {incomeCategories.length > 0 ? (
+                        <ul className="space-y-2">
+                          {incomeCategories.map(cat => (
+                            <li key={cat.id} className="flex justify-between items-center p-2 border rounded-md">
+                              <span>{cat.name}</span>
+                               <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" disabled={deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id}>
+                                   {deleteCategoryMutation.isPending && deleteCategoryMutation.variables === cat.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4"/>}
+                                  </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete Category "{cat.name}"?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      This action cannot be undone. Transactions using this category will not be automatically reassigned.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => deleteCategoryMutation.mutate(cat.id)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="text-muted-foreground">No income categories yet.</p>}
+                    </div>
+                  </div>
+                  {(!expenseCategories.length && !incomeCategories.length && !categoriesLoading) && (
+                     <p className="text-muted-foreground text-center mt-4">You haven't added any categories. Add some to get started!</p>
+                  )}
+                </>
+              )}
             </CardContent>
           </Card>
 

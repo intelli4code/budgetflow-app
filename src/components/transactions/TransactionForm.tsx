@@ -13,37 +13,37 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Paperclip, MapPin, Zap, Loader2, Trash2, Image as ImageIcon } from 'lucide-react';
+import { CalendarIcon, Paperclip, MapPin, Zap, Loader2, Trash2, Image as ImageIcon, ListPlus } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
-import type { PastTransaction, Transaction, FirestoreTransactionData } from '@/types';
-import { CATEGORY_SUGGESTIONS, MAX_FILE_SIZE_BYTES } from '@/lib/constants'; // Import MAX_FILE_SIZE_BYTES from constants
+import type { PastTransaction, Transaction, FirestoreTransactionData, Category, TransactionType } from '@/types';
+import { MAX_FILE_SIZE_BYTES } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
-import { addTransaction, updateTransaction } from '@/lib/firebase/firestore';
-import { uploadReceiptImage, deleteReceiptImage } from '@/lib/firebase/storage'; // MAX_FILE_SIZE_BYTES removed from here
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation'; // For redirecting after save
+import { addTransaction, updateTransaction, getUserCategories } from '@/lib/firebase/firestore';
+import { uploadReceiptImage, deleteReceiptImage } from '@/lib/firebase/storage';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import Link from 'next/link';
 
 
 const transactionFormSchema = z.object({
   type: z.enum(['income', 'expense']).default('expense'),
   amount: z.coerce.number().positive({ message: 'Amount must be positive' }),
   date: z.date({ required_error: 'Date is required' }),
-  categoryId: z.string().min(1, { message: 'Category is required' }),
+  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one in Settings.' }), // Updated message
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
-  photoUrl: z.string().optional().nullable(), // Can be string (URL), or null if removed
-  // We don't include the actual file in schema, it's handled separately
+  photoUrl: z.string().optional().nullable(),
 });
 
 type TransactionFormValues = z.infer<typeof transactionFormSchema>;
 
 interface TransactionFormProps {
-  transaction?: Transaction; // For edit mode
+  transaction?: Transaction; 
 }
 
 const mockPastTransactions: PastTransaction[] = [
@@ -60,8 +60,8 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const isEditMode = !!transaction;
 
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
-  const [suggestedCategory, setSuggestedCategory] = React.useState<string | null>(null);
-  const [showAllCategories, setShowAllCategories] = React.useState(false);
+  // SuggestedCategory from AI is not directly used to populate select anymore.
+  // It could be used to pre-select if it matches an existing user category.
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [currentPhotoUrl, setCurrentPhotoUrl] = React.useState<string | null | undefined>(transaction?.photoUrl);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -83,12 +83,22 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
 
   const { register, handleSubmit, control, formState: { errors, isSubmitting: isFormSubmitting }, watch, setValue, reset } = form;
   const descriptionValue = watch('description');
+  const transactionType = watch('type');
 
-  React.useEffect(() => {
-    if (suggestedCategory && !isEditMode) { // Only auto-set for new transactions
-      setValue('categoryId', suggestedCategory, { shouldValidate: true });
-    }
-  }, [suggestedCategory, setValue, isEditMode]);
+  const { data: userCategories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error>({
+    queryKey: ['userCategories', user?.uid],
+    queryFn: () => {
+      if (!user?.uid) return Promise.resolve([]);
+      return getUserCategories(user.uid);
+    },
+    enabled: !!user,
+  });
+
+  const availableCategories = React.useMemo(() => {
+    if (!userCategories) return [];
+    return userCategories.filter(cat => cat.type === transactionType);
+  }, [userCategories, transactionType]);
+
 
   React.useEffect(() => {
     if (transaction) {
@@ -96,16 +106,15 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         type: transaction.type,
         amount: transaction.amount,
         date: new Date(transaction.date),
-        categoryId: transaction.categoryId,
+        categoryId: transaction.categoryId, // This is category name
         description: transaction.description,
         paymentMethod: transaction.paymentMethod || '',
         location: transaction.location || '',
         photoUrl: transaction.photoUrl || null,
       });
       setCurrentPhotoUrl(transaction.photoUrl);
-      setSelectedFile(null); // Clear any previously selected file on form reset for edit
+      setSelectedFile(null); 
     } else {
-      // Reset for new transaction form
        reset({
         type: 'expense',
         amount: undefined,
@@ -124,25 +133,21 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const mutation = useMutation({
     mutationFn: async (data: { formValues: TransactionFormValues, fileToUpload?: File | null, existingPhotoUrl?: string | null }) => {
       if (!user) throw new Error("User not authenticated");
-
       let photoUrl = data.existingPhotoUrl;
-
-      if (data.fileToUpload) { // New file selected for upload
-        if (data.existingPhotoUrl) { // If there's an old photo, it will be deleted by updateTransaction or implicitly by uploading new
-           // No need to await deleteReceiptImage here; updateTransaction will handle it if photoUrl changes
+      if (data.fileToUpload) {
+        if (data.existingPhotoUrl) {
+          // await deleteReceiptImage(data.existingPhotoUrl); // Deletion handled by updateTransaction or implicitly
         }
         photoUrl = await uploadReceiptImage(user.uid, data.fileToUpload);
       } else if (data.formValues.photoUrl === null && data.existingPhotoUrl) {
-        // photoUrl was explicitly cleared in the form, and there was an existing photo
         await deleteReceiptImage(data.existingPhotoUrl);
         photoUrl = null;
       }
 
-
       const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
           ...data.formValues,
           date: data.formValues.date.toISOString(),
-          photoUrl: photoUrl || undefined, // Ensure undefined if null, to avoid sending null to Firestore unless intended for removal
+          photoUrl: photoUrl || undefined, 
       };
       
       if (isEditMode && transaction?.id) {
@@ -157,19 +162,19 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         description: `Successfully ${isEditMode ? 'updated' : 'recorded'} transaction.`,
       });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['transaction', user?.uid, transaction?.id] }); // For detail page
-      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // For dashboard updates
+      queryClient.invalidateQueries({ queryKey: ['transaction', user?.uid, transaction?.id] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] });
+
 
       if (isEditMode && transaction?.id) {
-        router.push(`/transactions/${transaction.id}`); // Redirect to detail page after edit
+        router.push(`/transactions/${transaction.id}`); 
       } else {
-        form.reset(); // Reset form for new transaction
+        form.reset(); 
         setCurrentPhotoUrl(null);
         setSelectedFile(null);
-        if (fileInputRef.current) fileInputRef.current.value = ""; // Clear file input
-        setSuggestedCategory(null);
-        setShowAllCategories(false);
-         router.push('/transactions'); // Redirect to transactions list after add
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        router.push('/transactions'); 
       }
     },
     onError: (error: Error) => {
@@ -199,18 +204,14 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         return;
       }
       setSelectedFile(file);
-      setValue('photoUrl', "PENDING_UPLOAD"); // Temporary value to indicate a file is selected
-      setCurrentPhotoUrl(URL.createObjectURL(file)); // For preview
+      setValue('photoUrl', "PENDING_UPLOAD"); 
+      setCurrentPhotoUrl(URL.createObjectURL(file)); 
     } else {
       setSelectedFile(null);
-      // If no file is selected, and there was no existing photo, set photoUrl to null.
-      // If there was an existing photo, clearing the file input doesn't mean remove it yet.
-      // Removal is handled by dedicated button or if formValues.photoUrl is null on submit
       if (!transaction?.photoUrl) {
         setValue('photoUrl', null);
         setCurrentPhotoUrl(null);
       } else {
-        // If editing and clearing selection, revert preview to original photo
         setValue('photoUrl', transaction.photoUrl);
         setCurrentPhotoUrl(transaction.photoUrl);
       }
@@ -219,7 +220,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   
   const handleRemovePhoto = () => {
     setSelectedFile(null);
-    setValue('photoUrl', null); // Explicitly set to null for removal on submit
+    setValue('photoUrl', null); 
     setCurrentPhotoUrl(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -227,7 +228,6 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const handleDescriptionBlur = async () => {
     if (descriptionValue && descriptionValue.trim().length > 2 && !form.getValues('categoryId') && !isEditMode) {
       setIsAISuggesting(true);
-      setSuggestedCategory(null); 
       try {
         const aiInput: CategorizeTransactionInput = {
           description: descriptionValue,
@@ -235,44 +235,32 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         };
         const result = await categorizeTransaction(aiInput);
         if (result.category) {
-          setSuggestedCategory(result.category);
-           toast({
-            title: "AI Suggestion",
-            description: `Category suggested: ${result.category}`,
-          });
+          // Check if AI suggested category exists in user's available categories
+          const suggestedCatExists = availableCategories.find(cat => cat.name === result.category);
+          if (suggestedCatExists) {
+            setValue('categoryId', result.category, { shouldValidate: true });
+            toast({
+              title: "AI Suggestion Applied",
+              description: `Category set to: ${result.category}`,
+            });
+          } else {
+             toast({
+              title: "AI Suggestion",
+              description: `Suggested: ${result.category}. Please add it in Settings or choose an existing one.`,
+              variant: "default"
+            });
+          }
         }
       } catch (error) {
         console.error("AI categorization error:", error);
+         toast({ title: "AI Error", description: "Could not get AI category suggestion.", variant: "destructive"});
       } finally {
         setIsAISuggesting(false);
       }
     }
   };
   
-  const currentCategories = React.useMemo(() => {
-    let categories = [...CATEGORY_SUGGESTIONS];
-    if (suggestedCategory && !categories.includes(suggestedCategory)) {
-      categories = [suggestedCategory, ...categories];
-    }
-    // If editing, ensure the transaction's current category is in the list and selectable
-    if (isEditMode && transaction?.categoryId && !categories.includes(transaction.categoryId)) {
-      categories = [transaction.categoryId, ...categories];
-    }
-
-    if (showAllCategories) return categories;
-    
-    if (suggestedCategory && !isEditMode) {
-        const uniqueTop = [suggestedCategory, ...categories.filter(c => c !== suggestedCategory)];
-        return uniqueTop.slice(0,5);
-    }
-    // For edit mode, or if no suggestion, show initial slice including current category if it's outside top 5
-    if (isEditMode && transaction?.categoryId && !categories.slice(0,5).includes(transaction.categoryId)) {
-        return [transaction.categoryId, ...categories.filter(c => c !== transaction.categoryId)].slice(0,5)
-    }
-    return categories.slice(0,5);
-  }, [suggestedCategory, showAllCategories, isEditMode, transaction?.categoryId]);
-
-  const isProcessing = mutation.isPending || isFormSubmitting || isAISuggesting;
+  const isProcessing = mutation.isPending || isFormSubmitting || isAISuggesting || (categoriesLoading && !!user);
 
   return (
     <Card className="shadow-lg">
@@ -281,7 +269,6 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-          {/* Form fields remain largely the same, just disabled state and values change */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <Label htmlFor="type">Type</Label>
@@ -289,7 +276,14 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                 name="type"
                 control={control}
                 render={({ field }) => (
-                  <Select onValueChange={field.onChange} value={field.value} disabled={isProcessing}>
+                  <Select 
+                    onValueChange={(value) => {
+                        field.onChange(value);
+                        setValue('categoryId', ''); // Reset category when type changes
+                    }} 
+                    value={field.value} 
+                    disabled={isProcessing}
+                  >
                     <SelectTrigger id="type">
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
@@ -350,29 +344,39 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                     control={control}
                     render={({ field }) => (
                     <Select 
-                        onValueChange={(value) => { field.onChange(value); if(value !== suggestedCategory && !isEditMode) setSuggestedCategory(null);}} 
+                        onValueChange={field.onChange} 
                         value={field.value}
-                        disabled={isProcessing}
+                        disabled={isProcessing || categoriesLoading}
                     >
                         <SelectTrigger id="categoryId" className="flex-grow">
-                        <SelectValue placeholder="Select category" />
+                          <SelectValue placeholder={categoriesLoading ? "Loading categories..." : `Select ${transactionType} category`} />
                         </SelectTrigger>
                         <SelectContent>
-                        {currentCategories.map((cat) => (
-                            <SelectItem key={cat} value={cat}>
-                            {cat}{cat === suggestedCategory && !CATEGORY_SUGGESTIONS.includes(cat) && " (New)"}{cat === suggestedCategory && CATEGORY_SUGGESTIONS.includes(cat) && !showAllCategories && !isEditMode && " (AI ✨)"}
-                            </SelectItem>
-                        ))}
-                        {!showAllCategories && CATEGORY_SUGGESTIONS.length > 5 && (
-                            <Button variant="link" size="sm" className="w-full justify-start p-2 text-primary" onClick={(e) => {e.preventDefault(); setShowAllCategories(true);}}>Show all...</Button>
-                        )}
-                         {showAllCategories && (
-                            <Button variant="link" size="sm" className="w-full justify-start p-2 text-primary" onClick={(e) => {e.preventDefault(); setShowAllCategories(false);}}>Show less...</Button>
-                        )}
+                          {categoriesLoading ? (
+                            <div className="p-2 text-center text-muted-foreground">Loading...</div>
+                          ) : categoriesError ? (
+                            <div className="p-2 text-center text-destructive">Error loading.</div>
+                          ) : availableCategories.length > 0 ? (
+                            availableCategories.map((cat) => (
+                              <SelectItem key={cat.id} value={cat.name}>
+                                {cat.name}
+                              </SelectItem>
+                            ))
+                          ) : (
+                            <div className="p-4 text-center text-muted-foreground">
+                              No {transactionType} categories found. 
+                              <Link href="/settings#categories" className="text-primary underline ml-1">Add one?</Link>
+                            </div>
+                          )}
                         </SelectContent>
                     </Select>
                     )}
                 />
+                 <Button variant="outline" size="icon" asChild disabled={isProcessing}>
+                    <Link href="/settings#categories" aria-label="Manage Categories">
+                        <ListPlus />
+                    </Link>
+                 </Button>
             </div>
             {errors.categoryId && <p className="text-sm text-destructive mt-1">{errors.categoryId.message}</p>}
           </div>
@@ -402,7 +406,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
             </div>
             {currentPhotoUrl && (
                 <div className="mt-2 relative group w-32 h-32">
-                    <Image src={currentPhotoUrl} alt="Receipt preview" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="receipt image" />
+                    <Image src={currentPhotoUrl} alt="Receipt preview" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="receipt image"/>
                     <Button 
                         type="button" 
                         variant="destructive" 

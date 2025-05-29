@@ -1,7 +1,7 @@
 
 'use server';
 import { db } from '@/lib/firebase/config';
-import type { Transaction, Budget, FirestoreTransactionData, FirestoreBudgetData, UserSettings, NotificationSettings } from '@/types';
+import type { Transaction, Budget, FirestoreTransactionData, FirestoreBudgetData, UserSettings, NotificationSettings, Category, NewCategoryData, FirestoreCategoryData } from '@/types';
 import {
   collection,
   addDoc,
@@ -17,10 +17,10 @@ import {
   DocumentData,
   QueryDocumentSnapshot,
   getDoc, 
-  setDoc, // Added for creating/overwriting a document with a specific ID
+  setDoc,
 } from 'firebase/firestore';
-import { deleteReceiptImage } from './storage'; // Import storage helper
-import type { DocumentSnapshot } from 'firebase/firestore'; // For explicit type if needed
+import { deleteReceiptImage } from './storage';
+import type { DocumentSnapshot } from 'firebase/firestore';
 
 
 // --- Transaction Functions ---
@@ -33,7 +33,7 @@ const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> 
     userId: data.userId,
     amount: data.amount,
     date: (data.date instanceof Timestamp ? data.date.toDate() : new Date(data.date)).toISOString(),
-    categoryId: data.categoryId,
+    categoryId: data.categoryId, // Stores category name
     description: data.description,
     type: data.type,
     paymentMethod: data.paymentMethod,
@@ -48,18 +48,15 @@ const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> 
 export async function addTransaction(userId: string, transactionData: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'>): Promise<string> {
   if (!userId) throw new Error('User ID is required to add a transaction.');
   try {
-    // Ensure date is a string before creating Firestore object
     const dateString = typeof transactionData.date === 'string' ? transactionData.date : new Date(transactionData.date).toISOString();
     
     const dataToSave = {
         ...transactionData,
-        date: Timestamp.fromDate(new Date(dateString)), // Convert to Firestore Timestamp
+        date: Timestamp.fromDate(new Date(dateString)),
         userId, 
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
     };
-    // Remove original date string if it was converted, to avoid sending both
-    // delete (dataToSave as any).dateString; // This line might be redundant if transactionData.date is always string
 
     const docRef = await addDoc(collection(db, 'users', userId, 'transactions'), dataToSave);
     return docRef.id;
@@ -107,7 +104,6 @@ export async function updateTransaction(userId: string, transactionId: string, t
         updateData.date = Timestamp.fromDate(new Date(transactionData.date));
     }
 
-
     if (transactionData.hasOwnProperty('photoUrl')) { 
       if (oldPhotoUrl && transactionData.photoUrl !== oldPhotoUrl) {
         await deleteReceiptImage(oldPhotoUrl);
@@ -150,7 +146,7 @@ const budgetFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData>): Bud
     id: snapshot.id,
     userId: data.userId,
     name: data.name,
-    categoryId: data.categoryId,
+    categoryId: data.categoryId, // Stores category name
     amountBudgeted: data.amountBudgeted,
     currentSpent: data.currentSpent,
     startDate: (data.startDate instanceof Timestamp ? data.startDate.toDate() : new Date(data.startDate)).toISOString(),
@@ -230,6 +226,75 @@ export async function deleteBudget(userId: string, budgetId: string): Promise<vo
 }
 
 
+// --- Category Functions ---
+
+const categoryFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>): Category => {
+  const data = snapshot.data();
+  if (!data) throw new Error("Category data not found.");
+  return {
+    id: snapshot.id,
+    userId: data.userId,
+    name: data.name,
+    type: data.type,
+    createdAt: (data.createdAt instanceof Timestamp ? data.createdAt.toDate() : new Date(data.createdAt)).toISOString(),
+    updatedAt: (data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : new Date(data.updatedAt)).toISOString(),
+  } as Category;
+};
+
+export async function addCategory(userId: string, categoryData: NewCategoryData): Promise<string> {
+  if (!userId) throw new Error('User ID is required to add a category.');
+  if (!categoryData.name || !categoryData.type) throw new Error('Category name and type are required.');
+  
+  // Check for existing category with the same name and type for this user
+  const categoriesRef = collection(db, 'users', userId, 'categories');
+  const q = query(categoriesRef, where("name", "==", categoryData.name), where("type", "==", categoryData.type));
+  const querySnapshot = await getDocs(q);
+  if (!querySnapshot.empty) {
+    throw new Error(`Category "${categoryData.name}" (${categoryData.type}) already exists.`);
+  }
+
+  try {
+    const dataToSave: FirestoreCategoryData = {
+      name: categoryData.name,
+      type: categoryData.type,
+      userId, // Storing userId for potential cross-user queries if rules change, though primarily relying on path
+      createdAt: serverTimestamp() as any, // Cast to any to satisfy Timestamp vs Date discrepancy temporarily
+      updatedAt: serverTimestamp() as any,
+    };
+    const docRef = await addDoc(collection(db, 'users', userId, 'categories'), dataToSave);
+    return docRef.id;
+  } catch (error) {
+    console.error("Error adding category: ", error);
+    throw error;
+  }
+}
+
+export async function getUserCategories(userId: string): Promise<Category[]> {
+  if (!userId) throw new Error('User ID is required to get categories.');
+  try {
+    const q = query(collection(db, 'users', userId, 'categories'), orderBy('name', 'asc'));
+    const querySnapshot = await getDocs(q);
+    return querySnapshot.docs.map(docSnapshot => categoryFromFirestore(docSnapshot));
+  } catch (error) {
+    console.error("Error getting user categories: ", error);
+    throw error;
+  }
+}
+
+export async function deleteCategory(userId: string, categoryId: string): Promise<void> {
+  if (!userId || !categoryId) throw new Error('User ID and Category ID are required to delete a category.');
+  // Note: Consider implications if transactions/budgets use this category name.
+  // For now, we just delete the category document.
+  try {
+    const docRef = doc(db, 'users', userId, 'categories', categoryId);
+    await deleteDoc(docRef);
+  } catch (error) {
+    console.error("Error deleting category: ", error);
+    throw error;
+  }
+}
+
+
 // --- User Settings Functions ---
 
 export async function getUserSettings(userId: string): Promise<UserSettings | null> {
@@ -240,11 +305,9 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
     if (docSnap.exists()) {
       return docSnap.data() as UserSettings;
     }
-    return null; // Or return default settings
+    return null;
   } catch (error) {
     console.error("Error getting user settings: ", error);
-    // It's often better to return null or default settings on error rather than throwing
-    // to prevent app crashes, unless the error is critical.
     return null;
   }
 }
@@ -253,7 +316,6 @@ export async function updateUserNotificationSettings(userId: string, notificatio
   if (!userId) throw new Error('User ID is required to update notification settings.');
   try {
     const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
-    // Use setDoc with merge:true to create or update the nested notifications field
     await setDoc(settingsDocRef, { notifications: notificationSettings, updatedAt: serverTimestamp() }, { merge: true });
   } catch (error) {
     console.error("Error updating notification settings: ", error);

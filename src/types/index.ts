@@ -6,7 +6,7 @@ export interface Transaction {
   userId: string;
   amount: number;
   date: string; // ISO string (e.g., new Date().toISOString())
-  categoryId: string;
+  categoryId: string; // This will store the category NAME for now
   description: string;
   type: TransactionType;
   paymentMethod?: string;
@@ -16,17 +16,20 @@ export interface Transaction {
   updatedAt: string; // ISO string
 }
 
+// Represents a user-defined category
 export interface Category {
-  id: string;
-  userId:string;
+  id: string; // Firestore document ID
+  userId: string;
   name: string;
-  icon?: string; // Lucide icon name or SVG path
-  color?: string; // Hex color
-  type: TransactionType | 'transfer'; // Can be income, expense, or transfer (for future use)
-  isCustom: boolean;
-  parentId?: string | null;
+  type: TransactionType; // 'income' | 'expense'
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
+}
+
+// Data for adding a new category via forms/API
+export interface NewCategoryData {
+  name: string;
+  type: TransactionType;
 }
 
 export type BudgetType = 'monthly' | 'savings_goal' | 'one_time';
@@ -35,7 +38,7 @@ export interface Budget {
   id: string; // Firestore document ID
   userId: string;
   name: string;
-  categoryId?: string | null;
+  categoryId?: string | null; // This will store the category NAME for now
   amountBudgeted: number;
   currentSpent: number; 
   startDate: string; // ISO string
@@ -57,7 +60,7 @@ export interface Account {
   updatedAt: string; // ISO string
 }
 
-// For AI categorization (remains the same)
+// For AI categorization
 export interface PastTransaction {
   description: string;
   category: string;
@@ -66,6 +69,8 @@ export interface PastTransaction {
 // Utility type for data being sent to Firestore (omits id, userId is handled by path)
 export type FirestoreTransactionData = Omit<Transaction, 'id' | 'userId'>;
 export type FirestoreBudgetData = Omit<Budget, 'id' | 'userId'>;
+export type FirestoreCategoryData = Omit<Category, 'id' | 'userId'>;
+
 
 // Settings Types
 export interface NotificationSettings {
@@ -80,6 +85,6 @@ export interface AppearanceSettings {
 
 export interface UserSettings {
   notifications: NotificationSettings;
-  appearance?: AppearanceSettings; // Optional for now, as theme is client-side first
+  appearance?: AppearanceSettings; 
   // other settings can be added here
 }

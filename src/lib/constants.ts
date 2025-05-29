@@ -1,6 +1,6 @@
 
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Receipt } from 'lucide-react';
+import { LayoutDashboard, ListChecks, Target, BarChart3, Settings } from 'lucide-react'; // Receipt removed as it was not used
 
 export interface NavItem {
   label: string;
@@ -18,11 +18,8 @@ export const NAV_ITEMS: NavItem[] = [
 
 export const APP_NAME = 'BudgetFlow';
 
-export const CATEGORY_SUGGESTIONS = [
-  "Food & Drinks", "Shopping", "Housing", "Transportation", "Vehicle", 
-  "Life & Entertainment", "Communication, PC", "Financial expenses", 
-  "Investments", "Income", "Others"
-];
+// CATEGORY_SUGGESTIONS is removed as categories are now user-managed.
+// Default categories for new users can be a future feature.
 
 export const MAX_FILE_SIZE_MB = 10;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
