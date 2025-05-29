@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, Edit3, Trash2, Loader2, Eye } from "lucide-react"; 
 import type { Transaction } from "@/types";
-import { format as formatDateFns, parseISO } from "date-fns"; // Renamed to avoid conflict
+import { format as formatDateFns, parseISO } from "date-fns";
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import Link from 'next/link'; 
 import { useRouter } from 'next/navigation';
-import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
+import { formatCurrency } from '@/lib/utils';
 
 
 interface TransactionsTableProps {
@@ -28,7 +28,7 @@ interface TransactionsTableProps {
 const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_";
 
 export default function TransactionsTable({ transactions: initialTransactions }: TransactionsTableProps) {
-  const { user, currency } = useAuth(); // Get currency
+  const { user, currency } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const router = useRouter();
@@ -123,38 +123,38 @@ export default function TransactionsTable({ transactions: initialTransactions }:
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Date</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead className="hidden md:table-cell">Category</TableHead>
-              <TableHead className="hidden sm:table-cell">Type</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
-              <TableHead className="text-center">Actions</TableHead>
+              <TableHead className="px-2 py-3 sm:px-4">Date</TableHead>
+              <TableHead className="px-2 py-3 sm:px-4">Description</TableHead>
+              <TableHead className="hidden md:table-cell px-2 py-3 sm:px-4">Category</TableHead>
+              <TableHead className="hidden sm:table-cell px-2 py-3 sm:px-4">Type</TableHead>
+              <TableHead className="text-right px-2 py-3 sm:px-4">Amount</TableHead>
+              <TableHead className="text-center px-2 py-3 sm:px-4">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredTransactions.length > 0 ? (
               filteredTransactions.map((transaction) => (
                 <TableRow key={transaction.id}>
-                  <TableCell className="whitespace-nowrap">{formatDateFns(parseISO(transaction.date), "MMM d, yyyy")}</TableCell>
-                  <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs md:max-w-sm">
+                  <TableCell className="px-2 py-3 sm:px-4">{formatDateFns(parseISO(transaction.date), "MMM d, yy")}</TableCell>
+                  <TableCell className="font-medium truncate max-w-[80px] sm:max-w-[100px] md:max-w-[120px] lg:max-w-xs px-2 py-3 sm:px-4">
                     <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary">
                         {transaction.description}
                     </Link>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  <TableCell className="hidden md:table-cell px-2 py-3 sm:px-4">
                     <Badge variant="secondary" className="whitespace-nowrap">{transaction.categoryId}</Badge>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">
+                  <TableCell className="hidden sm:table-cell px-2 py-3 sm:px-4">
                     <Badge variant={transaction.type === 'income' ? 'default' : 'outline'}
                            className={transaction.type === 'income' ? 'bg-accent text-accent-foreground' : ''}
                     >
                       {transaction.type}
                     </Badge>
                   </TableCell>
-                  <TableCell className={`text-right font-semibold whitespace-nowrap ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                  <TableCell className={`text-right font-semibold px-2 py-3 sm:px-4 ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
                     {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount, currency)}
                   </TableCell>
-                  <TableCell className="text-center">
+                  <TableCell className="text-center px-2 py-3 sm:px-4">
                     {isDeletingId === transaction.id ? (
                       <Loader2 className="h-4 w-4 animate-spin mx-auto" />
                     ) : (
@@ -209,7 +209,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={6} className="h-24 text-center">
+                <TableCell colSpan={6} className="h-24 text-center px-2 py-3 sm:px-4">
                   No transactions found.
                 </TableCell>
               </TableRow>
@@ -220,3 +220,4 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     </div>
   );
 }
+
