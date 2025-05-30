@@ -26,19 +26,19 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     const getModernStyles = () => `
       .report-container-detailed-modern {
         font-family: var(--font-geist-sans, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
-        color: hsl(var(--foreground)); /* Using HSL var for theme compatibility */
-        background-color: hsl(var(--card)) !important; /* Card background */
-        padding: 20px; /* Consistent padding */
+        color: hsl(var(--foreground));
+        background-color: hsl(var(--card)) !important;
+        padding: 20px;
         border: 1px solid hsl(var(--border));
         border-radius: var(--radius); /* ShadCN's default radius */
-        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); /* ShadCN card shadow */
+        /* box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); */ /* Removed to test angle error */
         width: 100%;
         max-width: 800px; 
         margin: 0 auto;
         box-sizing: border-box;
       }
       .report-header-detailed-modern { /* Mimics CardHeader */
-        padding-bottom: 1.5rem; /* p-6, pt-0 for content */
+        padding-bottom: 1.5rem; /* p-6 like, but only bottom for header section */
         text-align: center;
         margin-bottom: 1rem;
       }
@@ -46,7 +46,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         font-size: 1.5rem; /* text-2xl */
         font-weight: 600; /* font-semibold */
         line-height: 1;
-        letter-spacing: -0.025em; /* tracking-tight */
+        /* letter-spacing: -0.025em; */ /* Removed as it can be tricky for some parsers */
         color: hsl(var(--card-foreground));
         margin-bottom: 0.375rem; /* space-y-1.5 in CardHeader */
       }
@@ -57,7 +57,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         font-weight: normal;
       }
       .report-content-detailed-modern { /* Mimics CardContent */
-        /* padding-top: 0 for CardContent if header has p-6 */
+        /* No specific top padding if header has bottom padding */
       }
       .report-table-wrapper-modern {
         /* No specific wrapper for this card style, table sits in content */
@@ -92,7 +92,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         color: hsl(var(--destructive)) !important;
       }
       .report-table-detailed-modern .amount-income {
-        color: hsl(var(--accent)) !important; /* Using accent for income, or could be a specific green */
+        color: hsl(var(--accent)) !important; 
       }
       .watermark-detailed-modern {
         text-align: center;
@@ -110,12 +110,13 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       .report-container-detailed-simple {
         font-family: 'Arial', sans-serif;
         color: #333333;
-        background-color: #ffffff;
+        background-color: #ffffff !important; /* Ensure background for capture */
         padding: 20px;
         border: 1px solid #DDDDDD;
         width: 100%;
         max-width: 800px;
         margin: 0 auto;
+        box-sizing: border-box;
       }
       .report-header-detailed-simple {
         text-align: center;
@@ -171,10 +172,10 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         background-color: #f9f9f9 !important;
       }
       .report-table-detailed-simple .amount-expense {
-        color: #D32F2F !important; /* Darker red for better readability on light background */
+        color: #D32F2F !important; 
       }
       .report-table-detailed-simple .amount-income {
-        color: #388E3C !important; /* Darker green */
+        color: #388E3C !important;
       }
       .watermark-detailed-simple {
         text-align: center;
@@ -253,7 +254,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
                     <td>{t.categoryId}</td>
                     <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
                     <td className={`${t.type === 'expense' ? 'amount-expense' : 'amount-income'} amount`}>
-                      {currency} {formatCurrency(t.amount, currency, { style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {formatCurrency(t.amount, currency, { style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                   </tr>
                 ))}
@@ -271,4 +272,5 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
 DetailedTransactionsReport.displayName = 'DetailedTransactionsReport';
 export default DetailedTransactionsReport;
+
     
