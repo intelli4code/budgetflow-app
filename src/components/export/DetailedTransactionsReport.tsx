@@ -25,36 +25,36 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     // Styles mimicking ReportPreviewCard (ShadCN Card style)
     const getModernStyles = () => `
       .report-container-detailed-modern {
-        font-family: Arial, sans-serif; /* Simplified font family */
-        color: hsl(var(--foreground));
-        background-color: hsl(var(--card)) !important; /* Important to ensure capture background */
-        padding: 20px; /* Equivalent to p-5 or p-6 */
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius); /* ShadCN's default radius */
+        font-family: Arial, Helvetica, sans-serif; /* Simplified font stack */
+        color: #27272a; /* zinc-800 approx */
+        background-color: #ffffff !important; /* white */
+        padding: 20px;
+        border: 1px solid #e4e4e7; /* zinc-200 approx */
+        border-radius: 0.5rem; /* Equivalent to --radius */
         width: 100%;
-        max-width: 800px; /* Or your preferred max-width */
-        margin: 0 auto; /* Center the report */
+        max-width: 800px;
+        margin: 0 auto;
         box-sizing: border-box;
       }
-      .report-header-detailed-modern { /* Mimics CardHeader */
-        padding-bottom: 1.5rem; /* p-6 like, but only bottom for header section */
+      .report-header-detailed-modern {
+        padding-bottom: 1.5rem;
         text-align: center;
         margin-bottom: 1rem;
       }
-      .report-header-detailed-modern h1 { /* Mimics CardTitle */
-        font-size: 1.5rem; /* text-2xl */
-        font-weight: 600; /* font-semibold */
+      .report-header-detailed-modern h1 {
+        font-size: 1.5rem; 
+        font-weight: 600;
         line-height: 1;
-        color: hsl(var(--card-foreground));
-        margin-bottom: 0.375rem; /* space-y-1.5 in CardHeader */
+        color: #18181b; /* zinc-900 approx */
+        margin-bottom: 0.375rem;
       }
-      .report-header-detailed-modern h5 { /* Mimics CardDescription */
-        font-size: 0.875rem; /* text-sm */
-        color: hsl(var(--muted-foreground));
+      .report-header-detailed-modern h5 {
+        font-size: 0.875rem;
+        color: #71717a; /* zinc-500 approx */
         margin: 2px 0;
         font-weight: normal;
       }
-      .report-content-detailed-modern { /* Mimics CardContent */
+      .report-content-detailed-modern {
         /* No specific top padding if header has bottom padding */
       }
       .report-table-wrapper-modern {
@@ -63,44 +63,44 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       .report-table-detailed-modern {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.875rem; /* text-sm */
+        font-size: 0.875rem;
       }
       .report-table-detailed-modern th,
       .report-table-detailed-modern td {
-        padding: 0.75rem 1rem; /* py-3 px-4 */
+        padding: 0.75rem 1rem;
         text-align: left;
-        border-bottom: 1px solid hsl(var(--border));
+        border-bottom: 1px solid #e4e4e7; /* zinc-200 approx */
       }
       .report-table-detailed-modern thead th {
-        color: hsl(var(--muted-foreground)) !important;
-        font-weight: 500; /* font-medium */
-        background-color: transparent !important; /* No special bg for header in this style */
+        color: #71717a !important; /* zinc-500 approx */
+        font-weight: 500; 
+        background-color: transparent !important;
       }
       .report-table-detailed-modern tbody tr:last-child td {
-        border-bottom: none; /* No border for last row */
+        border-bottom: none;
       }
       .report-table-detailed-modern tbody tr {
-        background-color: transparent !important; /* No zebra striping for this simpler card style */
+        background-color: transparent !important;
       }
       .report-table-detailed-modern .amount {
         text-align: right;
         font-weight: 500;
       }
       .report-table-detailed-modern .amount-expense {
-        color: hsl(var(--destructive)) !important;
+        color: #ef4444 !important; /* red-500 approx */
       }
       .report-table-detailed-modern .amount-income {
-        color: hsl(var(--accent)) !important; 
+        color: #22c55e !important; /* green-500 approx */
       }
       .watermark-detailed-modern {
         text-align: center;
-        margin-top: 1.5rem; /* Consistent spacing */
+        margin-top: 1.5rem;
         padding-top: 1rem;
-        border-top: 1px solid hsl(var(--border));
+        border-top: 1px solid #e4e4e7; /* zinc-200 approx */
       }
       .watermark-detailed-modern p {
-        font-size: 0.75rem; /* text-xs */
-        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+        color: #a1a1aa; /* zinc-400 approx */
       }
     `;
 
@@ -198,7 +198,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
     if (!transactions || transactions.length === 0) {
       return (
-        <div ref={ref} className={`${containerClass}`} style={{ backgroundColor: isModern ? 'hsl(var(--card))' : '#ffffff' }}>
+        <div ref={ref} className={`${containerClass}`} style={{ backgroundColor: isModern ? '#ffffff' : '#ffffff' }}>
           <style jsx global>{stylesToApply}</style>
           <div className={headerClass}>
             <h1>Detailed Transaction Report</h1>
@@ -207,7 +207,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
             {isModern ? null : <hr className="title-hr"/>}
           </div>
           <div className={contentClass}>
-            <p style={{ textAlign: 'center', padding: '2rem 0', color: isModern ? 'hsl(var(--muted-foreground))' : '#555555' }}>
+            <p style={{ textAlign: 'center', padding: '2rem 0', color: isModern ? '#71717a' : '#555555' }}>
               No transactions to display for the selected criteria.
             </p>
           </div>
@@ -219,7 +219,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     }
 
     return (
-      <div ref={ref} className={`${containerClass}`} style={{ backgroundColor: isModern ? 'hsl(var(--card))' : '#ffffff' }}>
+      <div ref={ref} className={`${containerClass}`} style={{ backgroundColor: isModern ? '#ffffff' : '#ffffff' }}>
         <style jsx global>{`
           @media print {
             body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -270,5 +270,3 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
 DetailedTransactionsReport.displayName = 'DetailedTransactionsReport';
 export default DetailedTransactionsReport;
-
-    
