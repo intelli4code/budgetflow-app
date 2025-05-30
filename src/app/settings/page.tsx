@@ -9,19 +9,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign } from "lucide-react"; // Removed ImageIcon
+import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign, Image as ImageIcon, Settings as SettingsIcon, BarChartHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
-import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
-import { SUPPORTED_CURRENCIES } from '@/lib/constants'; // Removed MAX_PROFILE_PIC_SIZE_MB, MAX_PROFILE_PIC_SIZE_BYTES
-import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory, updateUserCurrencySetting } from '@/lib/firebase/firestore';
-// Removed import { uploadProfilePicture, deleteProfilePicture } from '@/lib/firebase/storage';
+import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType, DashboardWidgetSettings } from '@/types';
+import { SUPPORTED_CURRENCIES } from '@/lib/constants';
+import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory, updateUserCurrencySetting, updateUserDashboardSettings } from '@/lib/firebase/firestore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -71,22 +70,28 @@ export default function SettingsPage() {
   const [profileName, setProfileName] = React.useState(user?.displayName || '');
   const [newCategoryName, setNewCategoryName] = React.useState('');
   const [newCategoryType, setNewCategoryType] = React.useState<TransactionType>('expense');
-  
+
+  // State for Notification Preferences
   const [budgetAlerts, setBudgetAlerts] = React.useState(true);
   const [billReminders, setBillReminders] = React.useState(false);
   const [dailySummary, setDailySummary] = React.useState(true);
+
+  // State for Currency Preference
   const [selectedCurrency, setSelectedCurrency] = React.useState(currentGlobalCurrency);
 
-  // Removed profile picture related state and refs
-  // const [selectedProfilePicFile, setSelectedProfilePicFile] = React.useState<File | null>(null);
-  // const [profilePicPreview, setProfilePicPreview] = React.useState<string | null>(user?.photoURL || null);
-  // const profilePicInputRef = React.useRef<HTMLInputElement>(null);
+  // State for Dashboard Customization
+  const [dashboardWidgetStates, setDashboardWidgetStates] = React.useState<DashboardWidgetSettings>({
+    showSpendingSummary: true,
+    showBudgetProgress: true,
+    showNetBalance: true,
+    showRecentTransactions: true,
+    showTopCategories: true,
+  });
 
 
   React.useEffect(() => {
     if (user?.displayName) setProfileName(user.displayName);
-    // if (user?.photoURL !== undefined) setProfilePicPreview(user.photoURL); // Removed
-  }, [user?.displayName]); // Removed user?.photoURL dependency
+  }, [user?.displayName]);
 
   React.useEffect(() => {
     if (userSettings) {
@@ -97,6 +102,9 @@ export default function SettingsPage() {
       }
       if (userSettings.currency) {
           setSelectedCurrency(userSettings.currency);
+      }
+      if (userSettings.dashboardSettings) {
+        setDashboardWidgetStates(userSettings.dashboardSettings);
       }
     } else if (user && !authLoading) {
         refreshUserSettings();
@@ -127,8 +135,6 @@ export default function SettingsPage() {
     },
   });
 
-  // profilePictureMutation removed
-
   const notificationMutation = useMutation({
     mutationFn: async (newSettings: NotificationSettings) => {
       if (!user?.uid) throw new Error("User not authenticated");
@@ -143,7 +149,7 @@ export default function SettingsPage() {
       toast({ title: "Error Saving Preferences", description: error.message || "Could not save notification preferences.", variant: "destructive" });
     },
   });
-  
+
   const currencyMutation = useMutation({
     mutationFn: async (newCurrency: string) => {
       if (!user?.uid) throw new Error("User not authenticated");
@@ -156,6 +162,21 @@ export default function SettingsPage() {
     },
     onError: (error: Error) => {
       toast({ title: "Error Saving Currency", description: error.message || "Could not save currency preference.", variant: "destructive" });
+    },
+  });
+
+  const dashboardSettingsMutation = useMutation({
+    mutationFn: async (newSettings: DashboardWidgetSettings) => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      await updateUserDashboardSettings(user.uid, newSettings);
+    },
+    onSuccess: async () => {
+      toast({ title: "Dashboard Settings Saved", description: "Your dashboard preferences have been updated." });
+      await refreshUserSettings();
+      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Saving Dashboard Settings", description: error.message || "Could not save preferences.", variant: "destructive" });
     },
   });
 
@@ -201,17 +222,15 @@ export default function SettingsPage() {
     }
   };
 
-  // handleProfilePicFileChange, handleSaveProfilePicture, handleRemoveProfilePicture removed
-
   const handleSaveNotificationPreferences = () => {
     const newSettings: NotificationSettings = { budgetAlerts, billReminders, dailySummary };
     notificationMutation.mutate(newSettings);
   };
-  
+
   const handleThemeChange = (value: string) => {
     setTheme(value as 'light' | 'dark' | 'system');
   };
-  
+
   const handleSaveAppearance = () => {
      toast({ title: "Appearance Updated", description: `Theme preference saved (${theme}).` });
   };
@@ -223,6 +242,14 @@ export default function SettingsPage() {
       toast({ title: "Currency Unchanged", description: "No changes to save.", variant: "default" });
     }
   };
+
+  const handleSaveDashboardSettings = () => {
+    dashboardSettingsMutation.mutate(dashboardWidgetStates);
+  };
+
+  const handleDashboardWidgetToggle = (widgetKey: keyof DashboardWidgetSettings) => {
+    setDashboardWidgetStates(prev => ({...prev, [widgetKey]: !prev[widgetKey]}));
+  }
 
   const handleAddCategory = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -236,7 +263,7 @@ export default function SettingsPage() {
   const handleComingSoon = (featureName: string) => {
     toast({ title: "Feature Coming Soon", description: `${featureName} management will be available in a future update.`, variant: "default" });
   };
-  
+
   if (authLoading) {
     return (
       <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
@@ -258,7 +285,7 @@ export default function SettingsPage() {
     );
   }
 
-  if (!userSettings && !authLoading) { 
+  if (!userSettings && !authLoading) {
     return (
       <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -308,6 +335,7 @@ export default function SettingsPage() {
             <SettingsNavLink href="#notifications" icon={Bell} label="Notifications" />
             <SettingsNavLink href="#appearance" icon={Palette} label="Appearance" />
             <SettingsNavLink href="#currency" icon={DollarSign} label="Currency" />
+            <SettingsNavLink href="#dashboard" icon={BarChartHorizontal} label="Dashboard" />
             <SettingsNavLink href="#categories" icon={ListPlus} label="Categories" />
             <SettingsNavLink href="#accounts" icon={CreditCard} label="Accounts" />
             <SettingsNavLink href="#security" icon={Lock} label="Security" />
@@ -324,10 +352,10 @@ export default function SettingsPage() {
               <form onSubmit={handleSaveProfileName} className="space-y-4">
                 <div className="space-y-1">
                   <Label htmlFor="name">Name</Label>
-                  <Input 
-                    id="name" 
-                    value={profileName} 
-                    onChange={(e) => setProfileName(e.target.value)} 
+                  <Input
+                    id="name"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
                     disabled={profileNameMutation.isPending}
                   />
                 </div>
@@ -340,7 +368,6 @@ export default function SettingsPage() {
                   Save Name
                 </Button>
               </form>
-              {/* Profile Picture section removed */}
             </CardContent>
           </Card>
 
@@ -358,9 +385,9 @@ export default function SettingsPage() {
                     Receive notifications when approaching or exceeding budget limits.
                   </span>
                 </Label>
-                <Switch 
-                  id="budgetAlerts" 
-                  checked={budgetAlerts} 
+                <Switch
+                  id="budgetAlerts"
+                  checked={budgetAlerts}
                   onCheckedChange={setBudgetAlerts}
                   disabled={notificationMutation.isPending}
                 />
@@ -372,8 +399,8 @@ export default function SettingsPage() {
                     Get reminders for upcoming bill payments.
                   </span>
                 </Label>
-                <Switch 
-                  id="billReminders" 
+                <Switch
+                  id="billReminders"
                   checked={billReminders}
                   onCheckedChange={setBillReminders}
                   disabled={notificationMutation.isPending}
@@ -386,8 +413,8 @@ export default function SettingsPage() {
                     Get a summary of your spending at the end of each day.
                   </span>
                 </Label>
-                <Switch 
-                  id="dailySummary" 
+                <Switch
+                  id="dailySummary"
                   checked={dailySummary}
                   onCheckedChange={setDailySummary}
                   disabled={notificationMutation.isPending}
@@ -471,7 +498,35 @@ export default function SettingsPage() {
               </Button>
             </CardFooter>
           </Card>
-          
+
+          <Card id="dashboard" className="shadow-lg scroll-mt-20">
+            <CardHeader>
+              <CardTitle className="flex items-center"><BarChartHorizontal className="mr-2 h-5 w-5 text-primary" />Dashboard Customization</CardTitle>
+              <CardDescription>Choose which widgets to display on your dashboard.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {(Object.keys(dashboardWidgetStates) as Array<keyof DashboardWidgetSettings>).map((key) => (
+                <div key={key} className="flex items-center justify-between">
+                  <Label htmlFor={key} className="cursor-pointer">
+                    {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace("Show ", "")}
+                  </Label>
+                  <Switch
+                    id={key}
+                    checked={dashboardWidgetStates[key]}
+                    onCheckedChange={() => handleDashboardWidgetToggle(key)}
+                    disabled={dashboardSettingsMutation.isPending}
+                  />
+                </div>
+              ))}
+            </CardContent>
+            <CardFooter>
+                <Button onClick={handleSaveDashboardSettings} disabled={dashboardSettingsMutation.isPending} className="w-full sm:w-auto">
+                    {dashboardSettingsMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Save Dashboard Settings
+                </Button>
+            </CardFooter>
+          </Card>
+
           <Card id="categories" className="shadow-lg scroll-mt-20">
             <CardHeader>
               <CardTitle className="flex items-center"><ListPlus className="mr-2 h-5 w-5 text-primary" />Manage Categories</CardTitle>
@@ -481,18 +536,18 @@ export default function SettingsPage() {
               <form onSubmit={handleAddCategory} className="flex flex-col gap-2 mb-6 sm:flex-row sm:items-end">
                 <div className="flex-grow">
                   <Label htmlFor="newCategoryName">New Category Name</Label>
-                  <Input 
-                    id="newCategoryName" 
-                    value={newCategoryName} 
-                    onChange={(e) => setNewCategoryName(e.target.value)} 
+                  <Input
+                    id="newCategoryName"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
                     placeholder="e.g., Groceries, Salary"
                     disabled={addCategoryMutation.isPending}
                   />
                 </div>
                 <div className="w-full sm:w-auto">
                   <Label htmlFor="newCategoryType">Type</Label>
-                  <Select 
-                    value={newCategoryType} 
+                  <Select
+                    value={newCategoryType}
                     onValueChange={(value) => setNewCategoryType(value as TransactionType)}
                     disabled={addCategoryMutation.isPending}
                   >
@@ -509,7 +564,7 @@ export default function SettingsPage() {
                   {addCategoryMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Add"}
                 </Button>
               </form>
-              
+
               <>
                 <div className="space-y-4">
                   <div>
@@ -614,7 +669,7 @@ export default function SettingsPage() {
                 </Label>
                 <div className="flex flex-col items-start gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center">
-                        <ShieldCheck className="mr-2 h-5 w-5 text-green-500"/> 
+                        <ShieldCheck className="mr-2 h-5 w-5 text-green-500"/>
                         <span>2FA Status: Not Configured</span>
                     </div>
                     <Button variant="outline" onClick={() => handleComingSoon('Two-Factor Authentication')} className="w-full sm:w-auto">Enable 2FA</Button>

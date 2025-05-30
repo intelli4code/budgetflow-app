@@ -12,10 +12,10 @@ import PageHeader from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, AlertTriangle, CalendarDays, Tag, DollarSign, Type, MapPin, Edit3, ArrowLeft } from 'lucide-react'; // Removed Paperclip, FileText
+import { Loader2, AlertTriangle, CalendarDays, Tag, DollarSign, Type, MapPin, Edit3, ArrowLeft, TagsIcon } from 'lucide-react';
 import { format as formatDateFns, parseISO } from "date-fns";
-// Removed import Image from 'next/image';
 import { formatCurrency } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 
 export default function TransactionDetailPage() {
   const params = useParams();
@@ -82,8 +82,8 @@ export default function TransactionDetailPage() {
       </div>
     );
   }
-  
-  if (!transaction) { 
+
+  if (!transaction) {
      return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -91,8 +91,6 @@ export default function TransactionDetailPage() {
       </div>
     );
   }
-
-  // Removed isPdf check and related photoUrl display logic
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -154,9 +152,18 @@ export default function TransactionDetailPage() {
                 <span className="ml-2">{transaction.location}</span>
               </div>
             )}
+             {transaction.tags && transaction.tags.length > 0 && (
+                <div className="md:col-span-2 flex items-start">
+                    <TagsIcon className="h-5 w-5 mr-2 text-primary mt-0.5" />
+                    <strong>Tags:</strong>
+                    <div className="ml-2 flex flex-wrap gap-2">
+                        {transaction.tags.map(tag => (
+                            <Badge key={tag} variant="secondary">{tag}</Badge>
+                        ))}
+                    </div>
+                </div>
+            )}
           </div>
-
-          {/* Removed attached receipt/document display section */}
         </CardContent>
          <CardFooter className="text-xs text-muted-foreground flex flex-col sm:flex-row sm:justify-between">
             <p>Created: {formatDateFns(parseISO(transaction.createdAt), 'PPpp')}</p>

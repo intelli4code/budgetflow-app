@@ -13,8 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, MapPin, Zap, Loader2, ListPlus, Repeat, XCircle } from 'lucide-react';
-import { format, parseISO, addMonths } from 'date-fns';
+import { CalendarIcon, MapPin, Zap, Loader2, ListPlus, Repeat, XCircle, TagsIcon } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
@@ -25,8 +25,9 @@ import { addTransaction, updateTransaction, getUserCategories } from '@/lib/fire
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Switch } from '@/components/ui/switch'; // Added Switch
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'; // Added Accordion
+import { Switch } from '@/components/ui/switch';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Badge } from '@/components/ui/badge';
 
 const recurrenceSchema = z.object({
     isRecurring: z.boolean().default(false),
@@ -34,7 +35,7 @@ const recurrenceSchema = z.object({
     endDate: z.date().optional().nullable(),
 }).refine(data => {
     if (data.isRecurring && !data.frequency) {
-        return false; // Frequency is required if isRecurring is true
+        return false;
     }
     return true;
 }, {
@@ -46,17 +47,18 @@ const transactionFormSchema = z.object({
   type: z.enum(['income', 'expense']).default('expense'),
   amount: z.coerce.number().positive({ message: 'Amount must be positive' }),
   date: z.date({ required_error: 'Date is required' }),
-  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one in Settings.' }), 
+  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one in Settings.' }),
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
+  tags: z.string().optional(), // Tags will be comma-separated string in form, converted to array
   recurrence: recurrenceSchema.optional(),
 });
 
 type TransactionFormValues = z.infer<typeof transactionFormSchema>;
 
 interface TransactionFormProps {
-  transaction?: Transaction; 
+  transaction?: Transaction;
 }
 
 const mockPastTransactions: PastTransaction[] = [
@@ -73,7 +75,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const isEditMode = !!transaction;
 
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
-  
+
   const form = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
@@ -84,6 +86,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       description: transaction?.description || '',
       paymentMethod: transaction?.paymentMethod || '',
       location: transaction?.location || '',
+      tags: transaction?.tags ? transaction.tags.join(', ') : '', // Join tags for input
       recurrence: transaction?.recurrence ? {
         isRecurring: transaction.recurrence.isRecurring,
         frequency: transaction.recurrence.frequency,
@@ -118,10 +121,11 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         type: transaction.type,
         amount: transaction.amount,
         date: parseISO(transaction.date),
-        categoryId: transaction.categoryId, 
+        categoryId: transaction.categoryId,
         description: transaction.description,
         paymentMethod: transaction.paymentMethod || '',
         location: transaction.location || '',
+        tags: transaction.tags ? transaction.tags.join(', ') : '',
         recurrence: transaction.recurrence ? {
             isRecurring: transaction.recurrence.isRecurring,
             frequency: transaction.recurrence.frequency,
@@ -129,7 +133,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         } : { isRecurring: false, frequency: 'monthly', endDate: null },
       });
     } else {
-       reset({ // Default values for new transaction
+       reset({
         type: 'expense',
         amount: undefined,
         date: new Date(),
@@ -137,6 +141,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         description: '',
         paymentMethod: '',
         location: '',
+        tags: '',
         recurrence: { isRecurring: false, frequency: 'monthly', endDate: null },
       });
     }
@@ -145,7 +150,9 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const mutation = useMutation({
     mutationFn: async (data: TransactionFormValues) => {
       if (!user) throw new Error("User not authenticated");
-      
+
+      const tagsArray = data.tags ? data.tags.split(',').map(tag => tag.trim()).filter(tag => tag) : [];
+
       const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
           type: data.type,
           amount: data.amount,
@@ -154,14 +161,14 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
           description: data.description,
           paymentMethod: data.paymentMethod || '',
           location: data.location || '',
+          tags: tagsArray,
           recurrence: data.recurrence?.isRecurring ? {
               isRecurring: true,
-              frequency: data.recurrence.frequency!, // Assert non-null due to schema validation
+              frequency: data.recurrence.frequency!,
               endDate: data.recurrence.endDate ? data.recurrence.endDate.toISOString() : null,
-              // nextDueDate: calculateNextDueDate(data.date, data.recurrence.frequency!) // Could be added
           } : null,
       };
-      
+
       if (isEditMode && transaction?.id) {
         await updateTransaction(user.uid, transaction.id, transactionDataToSave);
       } else {
@@ -175,16 +182,15 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
       queryClient.invalidateQueries({ queryKey: ['transaction', user?.uid, transaction?.id] });
-      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // For dashboard summary
-      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] }); // For budget currentSpent recalculation
-      queryClient.invalidateQueries({ queryKey: ['analysisData', user?.uid]}); // For analysis page
-
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['analysisData', user?.uid]});
 
       if (isEditMode && transaction?.id) {
-        router.push(`/transactions/${transaction.id}`); 
+        router.push(`/transactions/${transaction.id}`);
       } else {
-        reset(); // Reset to default for new transaction form
-        router.push('/transactions'); 
+        reset();
+        router.push('/transactions');
       }
     },
     onError: (error: Error) => {
@@ -206,7 +212,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       try {
         const aiInput: CategorizeTransactionInput = {
           description: descriptionValue,
-          pastTransactions: mockPastTransactions, 
+          pastTransactions: mockPastTransactions,
         };
         const result = await categorizeTransaction(aiInput);
         if (result.category) {
@@ -233,7 +239,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       }
     }
   };
-  
+
   const isProcessing = mutation.isPending || isFormSubmitting || isAISuggesting || (categoriesLoading && !!user);
 
   return (
@@ -250,12 +256,12 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                 name="type"
                 control={control}
                 render={({ field }) => (
-                  <Select 
+                  <Select
                     onValueChange={(value) => {
                         field.onChange(value);
-                        setValue('categoryId', ''); 
-                    }} 
-                    value={field.value} 
+                        setValue('categoryId', '');
+                    }}
+                    value={field.value}
                     disabled={isProcessing}
                   >
                     <SelectTrigger id="type">
@@ -302,7 +308,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
             />
             {errors.date && <p className="text-sm text-destructive mt-1">{errors.date.message}</p>}
           </div>
-          
+
           <div>
             <Label htmlFor="description">Description</Label>
             <Textarea id="description" {...register('description')} placeholder="e.g., Groceries, Salary, Dinner" onBlur={handleDescriptionBlur} disabled={isProcessing} />
@@ -317,8 +323,8 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                     name="categoryId"
                     control={control}
                     render={({ field }) => (
-                    <Select 
-                        onValueChange={field.onChange} 
+                    <Select
+                        onValueChange={field.onChange}
                         value={field.value}
                         disabled={isProcessing || categoriesLoading}
                     >
@@ -338,7 +344,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                             ))
                           ) : (
                             <div className="p-4 text-center text-muted-foreground">
-                              No {transactionType} categories found. 
+                              No {transactionType} categories found.
                               <Link href="/settings#categories" className="text-primary underline ml-1">Add one?</Link>
                             </div>
                           )}
@@ -355,6 +361,12 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
             {errors.categoryId && <p className="text-sm text-destructive mt-1">{errors.categoryId.message}</p>}
           </div>
 
+          <div>
+            <Label htmlFor="tags">Tags (Optional, comma-separated)</Label>
+            <Input id="tags" {...register('tags')} placeholder="e.g., work, personal, vacation" disabled={isProcessing} />
+            {errors.tags && <p className="text-sm text-destructive mt-1">{errors.tags.message}</p>}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
             <div>
               <Label htmlFor="paymentMethod">Payment Method (Optional)</Label>
@@ -365,7 +377,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
               <Label htmlFor="location">Location (Optional)</Label>
               <div className="flex items-center gap-2">
                 <Input id="location" {...register('location')} placeholder="e.g., Starbucks Downtown" className="flex-grow" disabled={isProcessing}/>
-                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled> 
+                <Button type="button" variant="outline" size="icon" aria-label="Tag location" disabled>
                     <MapPin className="h-4 w-4"/>
                 </Button>
               </div>
@@ -391,11 +403,11 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                         checked={field.value}
                         onCheckedChange={(checked) => {
                             field.onChange(checked);
-                            if (!checked) { // If turning off recurrence, clear related fields
+                            if (!checked) {
                                 setValue('recurrence.frequency', undefined);
                                 setValue('recurrence.endDate', null);
                             } else if (checked && !recurrenceSettings?.frequency) {
-                                setValue('recurrence.frequency', 'monthly'); // Default frequency if turning on
+                                setValue('recurrence.frequency', 'monthly');
                             }
                         }}
                         disabled={isProcessing}
@@ -448,7 +460,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                                     disabled={isProcessing}
                                 >
                                     <CalendarIcon className="mr-2 h-4 w-4" />
-                                    {field.value ? format(field.value, "PPP") : 
+                                    {field.value ? format(field.value, "PPP") :
                                     <span>Never (or pick a date)</span>}
                                 </Button>
                                 </PopoverTrigger>

@@ -1,7 +1,7 @@
 
 'use client';
 
-import * as React from 'react'; 
+import * as React from 'react';
 import PageHeader from "@/components/shared/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Transaction, Category, TransactionType } from '@/types';
 import { getTransactions, getUserCategories } from '@/lib/firebase/firestore';
 import { Loader2, AlertTriangle, BarChart3, CalendarIcon } from 'lucide-react';
-import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, eachMonthOfInterval, subMonths, isValid, isWithinInterval } from 'date-fns';
+import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths, isValid, isWithinInterval, getYear, setYear, setMonth, startOfYear, endOfYear } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { formatCurrency, cn } from '@/lib/utils';
@@ -30,6 +30,7 @@ const CHART_COLORS = [
 
 const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_";
 const ALL_TRANSACTION_TYPES_VALUE = "_ALL_TYPES_";
+const ALL_MONTHS_VALUE = -1; // Special value for "All Year" in month selector
 
 const DatePickerWithRange = ({ className, date, onDateChange }: { className?: string; date?: DateRange; onDateChange: (range?: DateRange) => void }) => {
   return (
@@ -74,24 +75,46 @@ const DatePickerWithRange = ({ className, date, onDateChange }: { className?: st
   );
 };
 
+const currentYear = getYear(new Date());
+const recentYears = Array.from({ length: 10 }, (_, i) => currentYear - i); // Last 10 years
+
 
 export default function AnalysisPage() {
   const { user, loading: authLoading, currency } = useAuth();
 
+  const [selectedYear, setSelectedYear] = React.useState<number>(currentYear);
+  const [selectedMonth, setSelectedMonth] = React.useState<number>(ALL_MONTHS_VALUE); // -1 for "All Year"
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(() => {
-    const end = new Date();
-    const start = subMonths(end, 5); // Default to last 6 months
-    return { from: startOfMonth(start), to: endOfMonth(end) };
+    const end = endOfYear(new Date()); // Default to full current year
+    const start = startOfYear(new Date());
+    return { from: start, to: end };
   });
   const [selectedCategory, setSelectedCategory] = React.useState<string>(ALL_CATEGORIES_VALUE);
   const [transactionTypeFilter, setTransactionTypeFilter] = React.useState<TransactionType | typeof ALL_TRANSACTION_TYPES_VALUE>(ALL_TRANSACTION_TYPES_VALUE);
 
 
+  React.useEffect(() => {
+    let newFrom: Date;
+    let newTo: Date;
+    const targetYearDate = setYear(new Date(), selectedYear);
+
+    if (selectedMonth === ALL_MONTHS_VALUE) { // "All Year"
+      newFrom = startOfYear(targetYearDate);
+      newTo = endOfYear(targetYearDate);
+    } else {
+      const targetMonthDate = setMonth(targetYearDate, selectedMonth);
+      newFrom = startOfMonth(targetMonthDate);
+      newTo = endOfMonth(targetMonthDate);
+    }
+    setDateRange({ from: newFrom, to: newTo });
+  }, [selectedYear, selectedMonth]);
+
+
   const { data: allTransactions, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
-    queryKey: ['transactions', user?.uid, 'allForAnalysisPage'], 
+    queryKey: ['transactions', user?.uid, 'allForAnalysisPage'],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
-      return getTransactions(user.uid); 
+      return getTransactions(user.uid);
     },
     enabled: !!user && !authLoading,
   });
@@ -110,20 +133,27 @@ export default function AnalysisPage() {
     if (!allTransactions) return [];
     let filtered = allTransactions;
 
-    // Filter by date range
     if (dateRange?.from && dateRange?.to) {
       const interval = { start: dateRange.from, end: dateRange.to };
-      filtered = filtered.filter(t => isWithinInterval(parseISO(t.date), interval));
-    } else if (dateRange?.from) { // Handle if only 'from' is selected (though UI enforces range)
-        filtered = filtered.filter(t => parseISO(t.date) >= dateRange.from!);
+      filtered = filtered.filter(t => {
+        try {
+          const transactionDate = parseISO(t.date);
+          return isValid(transactionDate) && isWithinInterval(transactionDate, interval);
+        } catch (e) { return false; }
+      });
+    } else if (dateRange?.from) {
+        filtered = filtered.filter(t => {
+            try {
+                const transactionDate = parseISO(t.date);
+                return isValid(transactionDate) && transactionDate >= dateRange.from!;
+            } catch (e) { return false; }
+        });
     }
 
-    // Filter by category
     if (selectedCategory !== ALL_CATEGORIES_VALUE) {
       filtered = filtered.filter(t => t.categoryId === selectedCategory);
     }
 
-    // Filter by transaction type
     if (transactionTypeFilter !== ALL_TRANSACTION_TYPES_VALUE) {
       filtered = filtered.filter(t => t.type === transactionTypeFilter);
     }
@@ -144,10 +174,10 @@ export default function AnalysisPage() {
       .map(([name, value], index) => ({ name, value, color: CHART_COLORS[index % CHART_COLORS.length] }))
       .sort((a,b) => b.value - a.value);
 
-    
-    const monthsInView = dateRange?.from && dateRange?.to 
+
+    const monthsInView = dateRange?.from && dateRange?.to
         ? eachMonthOfInterval({ start: dateRange.from, end: dateRange.to })
-        : eachMonthOfInterval({ start: startOfMonth(subMonths(new Date(), 5)), end: endOfMonth(new Date()) });
+        : eachMonthOfInterval({ start: startOfYear(new Date()), end: endOfYear(new Date()) });
 
     const spendingTrendData = monthsInView.map(monthStart => {
       const monthEnd = endOfMonth(monthStart);
@@ -156,7 +186,7 @@ export default function AnalysisPage() {
         .reduce((sum, t) => sum + t.amount, 0);
       return { month: format(monthStart, 'MMM yy'), spending: monthlySpending };
     });
-    
+
     const incomeVsExpenseData = monthsInView.map(monthStart => {
       const monthEnd = endOfMonth(monthStart);
       const monthlyIncome = filteredTransactionsForAnalysis
@@ -192,7 +222,7 @@ export default function AnalysisPage() {
       </div>
     );
   }
-  
+
   if (transactionsError || categoriesError) {
     return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -230,9 +260,32 @@ export default function AnalysisPage() {
         <CardHeader>
             <CardTitle>Filters</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-            <div>
-                <Label htmlFor="date-range-picker">Date Range</Label>
+        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
+            <div className="grid grid-cols-2 gap-2">
+                <div>
+                    <Label htmlFor="year-filter">Year</Label>
+                    <Select value={selectedYear.toString()} onValueChange={(val) => setSelectedYear(parseInt(val))}>
+                        <SelectTrigger id="year-filter"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            {recentYears.map(year => <SelectItem key={year} value={year.toString()}>{year}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div>
+                    <Label htmlFor="month-filter">Month</Label>
+                    <Select value={selectedMonth.toString()} onValueChange={(val) => setSelectedMonth(parseInt(val))}>
+                        <SelectTrigger id="month-filter"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={ALL_MONTHS_VALUE.toString()}>All Year</SelectItem>
+                            {Array.from({length: 12}).map((_, i) => (
+                                <SelectItem key={i} value={i.toString()}>{format(new Date(2000, i, 1), 'MMMM')}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+            </div>
+             <div>
+                <Label htmlFor="date-range-picker">Custom Date Range</Label>
                 <DatePickerWithRange date={dateRange} onDateChange={setDateRange} />
             </div>
             <div>
@@ -251,8 +304,8 @@ export default function AnalysisPage() {
             </div>
             <div>
                 <Label>Transaction Type</Label>
-                 <RadioGroup 
-                    value={transactionTypeFilter} 
+                 <RadioGroup
+                    value={transactionTypeFilter}
                     onValueChange={(value) => setTransactionTypeFilter(value as TransactionType | typeof ALL_TRANSACTION_TYPES_VALUE)}
                     className="flex space-x-2 pt-2"
                 >
@@ -286,7 +339,7 @@ export default function AnalysisPage() {
             <CardHeader>
               <CardTitle>Spending by Category</CardTitle>
               <CardDescription>
-                Distribution of your expenses across categories for the selected period. 
+                Distribution of your expenses across categories for the selected period.
                 Only shows if "All" or "Expense" type is selected.
               </CardDescription>
             </CardHeader>

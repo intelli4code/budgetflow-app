@@ -1,12 +1,12 @@
 
 'use client';
 
-import * as _React from 'react';
+import * as React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit3, Trash2, Loader2, Eye, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { MoreHorizontal, Edit3, Trash2, Loader2, Eye, ArrowUpDown, ArrowUp, ArrowDown, TagsIcon } from "lucide-react";
 import type { Transaction } from "@/types";
 import { format as formatDateFns, parseISO } from "date-fns";
 import { Input } from '../ui/input';
@@ -35,16 +35,17 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const { toast } = useToast();
   const router = useRouter();
 
-  const [filterDate, setFilterDate] = _React.useState('');
-  const [filterCategory, setFilterCategory] = _React.useState(ALL_CATEGORIES_VALUE);
-  const [searchTerm, setSearchTerm] = _React.useState('');
-  const [isDeletingId, setIsDeletingId] = _React.useState<string | null>(null);
+  const [filterDate, setFilterDate] = React.useState('');
+  const [filterCategory, setFilterCategory] = React.useState(ALL_CATEGORIES_VALUE);
+  const [searchTerm, setSearchTerm] = React.useState('');
+  const [tagFilter, setTagFilter] = React.useState(''); // Added for tag filtering
+  const [isDeletingId, setIsDeletingId] = React.useState<string | null>(null);
 
-  const [minAmountFilter, setMinAmountFilter] = _React.useState('');
-  const [maxAmountFilter, setMaxAmountFilter] = _React.useState('');
-  const [paymentMethodFilter, setPaymentMethodFilter] = _React.useState('');
-  const [sortColumn, setSortColumn] = _React.useState<SortableColumn>('date');
-  const [sortDirection, setSortDirection] = _React.useState<SortDirection>('desc');
+  const [minAmountFilter, setMinAmountFilter] = React.useState('');
+  const [maxAmountFilter, setMaxAmountFilter] = React.useState('');
+  const [paymentMethodFilter, setPaymentMethodFilter] = React.useState('');
+  const [sortColumn, setSortColumn] = React.useState<SortableColumn>('date');
+  const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
 
 
   const deleteMutation = useMutation({
@@ -82,7 +83,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
       setSortColumn(column);
-      setSortDirection('asc'); // Default to ascending when changing column
+      setSortDirection('asc');
     }
   };
 
@@ -92,9 +93,10 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     return <ArrowDown className="ml-2 h-3 w-3" />;
   };
 
-  const filteredTransactions = _React.useMemo(() => {
+  const filteredTransactions = React.useMemo(() => {
     const minAmount = parseFloat(minAmountFilter);
     const maxAmount = parseFloat(maxAmountFilter);
+    const searchTag = tagFilter.trim().toLowerCase();
 
     return initialTransactions
       .filter(transaction => {
@@ -111,10 +113,14 @@ export default function TransactionsTable({ transactions: initialTransactions }:
       .filter(transaction => {
         if (!paymentMethodFilter) return true;
         return transaction.paymentMethod?.toLowerCase().includes(paymentMethodFilter.toLowerCase());
+      })
+      .filter(transaction => { // Added tag filter
+        if (!searchTag) return true;
+        return transaction.tags?.some(tag => tag.toLowerCase().includes(searchTag));
       });
-  }, [initialTransactions, filterDate, filterCategory, searchTerm, minAmountFilter, maxAmountFilter, paymentMethodFilter]);
+  }, [initialTransactions, filterDate, filterCategory, searchTerm, minAmountFilter, maxAmountFilter, paymentMethodFilter, tagFilter]);
 
-  const sortedTransactions = _React.useMemo(() => {
+  const sortedTransactions = React.useMemo(() => {
     if (!sortColumn) return filteredTransactions;
     return [...filteredTransactions].sort((a, b) => {
       let comparison = 0;
@@ -127,7 +133,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     });
   }, [filteredTransactions, sortColumn, sortDirection]);
 
-  const uniqueCategories = _React.useMemo(() => {
+  const uniqueCategories = React.useMemo(() => {
     const categories = new Set(initialTransactions.map(t => t.categoryId));
     return Array.from(categories);
   }, [initialTransactions]);
@@ -139,6 +145,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     setMinAmountFilter('');
     setMaxAmountFilter('');
     setPaymentMethodFilter('');
+    setTagFilter(''); // Reset tag filter
     setSortColumn('date');
     setSortDirection('desc');
   };
@@ -146,7 +153,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
 
   return (
     <div className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 items-end p-4 border rounded-lg bg-card">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 items-end p-4 border rounded-lg bg-card">
             <Input
                 type="text"
                 placeholder="Search descriptions..."
@@ -193,9 +200,16 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                 placeholder="Payment method..."
                 value={paymentMethodFilter}
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
-                className="w-full md:col-span-2 lg:col-span-1 xl:col-span-1" // Span across columns on smaller grids if needed
+                className="w-full"
             />
-             <Button variant="ghost" onClick={resetFilters} className="w-full xl:col-start-5">
+            <Input // Added Tag Filter Input
+                type="text"
+                placeholder="Filter by tag..."
+                value={tagFilter}
+                onChange={(e) => setTagFilter(e.target.value)}
+                className="w-full"
+            />
+             <Button variant="ghost" onClick={resetFilters} className="w-full xl:col-start-6 xl:col-span-1 md:col-start-3 md:col-span-1 sm:col-span-2">
                 Clear Filters
             </Button>
         </div>
@@ -212,7 +226,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                   Date {getSortIcon('date')}
                 </div>
               </TableHead>
-              <TableHead className="px-2 py-3 sm:px-4">Description</TableHead>
+              <TableHead className="px-2 py-3 sm:px-4">Description / Tags</TableHead>
               <TableHead className="hidden md:table-cell px-2 py-3 sm:px-4">Category</TableHead>
               <TableHead className="hidden sm:table-cell px-2 py-3 sm:px-4">Type</TableHead>
               <TableHead
@@ -231,10 +245,18 @@ export default function TransactionsTable({ transactions: initialTransactions }:
               sortedTransactions.map((transaction) => (
                 <TableRow key={transaction.id}>
                   <TableCell className="px-2 py-3 sm:px-4 whitespace-nowrap">{formatDateFns(parseISO(transaction.date), "MMM d, yy")}</TableCell>
-                  <TableCell className="font-medium truncate max-w-[80px] sm:max-w-[100px] md:max-w-[120px] lg:max-w-xs px-2 py-3 sm:px-4">
-                    <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary">
+                  <TableCell className="font-medium px-2 py-3 sm:px-4">
+                    <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary block truncate max-w-[80px] sm:max-w-[100px] md:max-w-[150px] lg:max-w-xs">
                         {transaction.description}
                     </Link>
+                    {transaction.tags && transaction.tags.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                            {transaction.tags.slice(0, 3).map(tag => ( // Show max 3 tags for brevity
+                                <Badge key={tag} variant="secondary" className="text-xs px-1.5 py-0.5">{tag}</Badge>
+                            ))}
+                            {transaction.tags.length > 3 && <Badge variant="outline" className="text-xs px-1.5 py-0.5">...</Badge>}
+                        </div>
+                    )}
                   </TableCell>
                   <TableCell className="hidden md:table-cell px-2 py-3 sm:px-4">
                     <Badge variant="secondary" className="whitespace-nowrap">{transaction.categoryId}</Badge>
@@ -273,7 +295,6 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                         <DropdownMenuSeparator />
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-
                             <Button variant="ghost" className="w-full justify-start text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive px-2 py-1.5 relative flex items-center">
                               <Trash2 className="mr-2 h-4 w-4" /> Delete
                             </Button>
@@ -315,4 +336,3 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     </div>
   );
 }
-    

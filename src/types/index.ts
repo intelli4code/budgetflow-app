@@ -18,7 +18,8 @@ export interface Transaction {
   type: TransactionType;
   paymentMethod?: string;
   location?: string;
-  recurrence?: RecurrenceSettings | null; // Added for recurring transactions
+  tags?: string[]; // Added for tags
+  recurrence?: RecurrenceSettings | null;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
 }
@@ -126,9 +127,18 @@ export interface AppearanceSettings {
   theme: 'light' | 'dark' | 'system';
 }
 
+export interface DashboardWidgetSettings {
+  showSpendingSummary: boolean;
+  showBudgetProgress: boolean;
+  showNetBalance: boolean;
+  showRecentTransactions: boolean;
+  showTopCategories: boolean;
+}
+
 export interface UserSettings {
   notifications: NotificationSettings;
   appearance?: AppearanceSettings;
   currency?: string; // e.g., 'USD', 'EUR', 'GBP'
+  dashboardSettings?: DashboardWidgetSettings; // Added for dashboard customization
   updatedAt?: string; // ISO string for when settings were last updated
 }
