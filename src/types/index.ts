@@ -1,17 +1,24 @@
 
 export type TransactionType = 'income' | 'expense';
 
+export interface RecurrenceSettings {
+  isRecurring: boolean;
+  frequency: 'daily' | 'weekly' | 'bi-weekly' | 'monthly' | 'yearly';
+  endDate?: string | null; // ISO string
+  nextDueDate?: string | null; // ISO string, for potential future automation
+}
+
 export interface Transaction {
   id: string; // Firestore document ID
   userId: string;
   amount: number;
   date: string; // ISO string (e.g., new Date().toISOString())
-  categoryId: string; // This will store the category NAME for now
+  categoryId: string; // This will store the category NAME
   description: string;
   type: TransactionType;
   paymentMethod?: string;
-  // photoUrl?: string | null; // Removed
   location?: string;
+  recurrence?: RecurrenceSettings | null; // Added for recurring transactions
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
 }
@@ -38,7 +45,7 @@ export interface Budget {
   id: string; // Firestore document ID
   userId: string;
   name: string;
-  categoryId?: string | null; // This will store the category NAME for now
+  categoryId?: string | null; // This will store the category NAME
   amountBudgeted: number;
   currentSpent: number;
   startDate: string; // ISO string
@@ -66,6 +73,42 @@ export interface PastTransaction {
   category: string;
 }
 
+// Financial Goal Types
+export interface Goal {
+  id: string; // Firestore document ID
+  userId: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate?: string | null; // ISO string
+  notes?: string;
+  icon?: string; // Lucide icon name string e.g. "Award", "TrendingUp"
+  createdAt: string; // ISO string
+  updatedAt: string; // ISO string
+}
+export type FirestoreGoalData = Omit<Goal, 'id' | 'userId'>;
+
+
+// For AI Subscription Detection
+export interface DetectedSubscription {
+  name: string;
+  estimatedAmount: number;
+  currency: string;
+  frequency: 'monthly' | 'yearly' | 'weekly' | 'unknown';
+  transactions: Array<{ id: string; date: string; amount: number; description: string }>;
+}
+
+export interface SubscriptionDetectionInput {
+  transactions: Array<{ id: string; date: string; amount: number; description: string; type: TransactionType }>;
+  currency: string;
+  currentDate: string; // ISO Date
+}
+
+export interface SubscriptionDetectionOutput {
+  suspectedSubscriptions: DetectedSubscription[];
+}
+
+
 // Utility type for data being sent to Firestore (omits id, userId is handled by path)
 export type FirestoreTransactionData = Omit<Transaction, 'id' | 'userId'>;
 export type FirestoreBudgetData = Omit<Budget, 'id' | 'userId'>;
@@ -88,5 +131,4 @@ export interface UserSettings {
   appearance?: AppearanceSettings;
   currency?: string; // e.g., 'USD', 'EUR', 'GBP'
   updatedAt?: string; // ISO string for when settings were last updated
-  // other settings can be added here
 }

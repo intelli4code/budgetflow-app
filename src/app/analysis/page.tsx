@@ -1,20 +1,26 @@
 
 'use client';
 
-import * as _React from 'react'; 
+import * as React from 'react'; 
 import PageHeader from "@/components/shared/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line } from 'recharts';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
-import type { Transaction } from '@/types';
-import { getTransactions } from '@/lib/firebase/firestore';
-import { Loader2, AlertTriangle, BarChart3 } from 'lucide-react';
-import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths } from 'date-fns';
+import type { Transaction, Category, TransactionType } from '@/types';
+import { getTransactions, getUserCategories } from '@/lib/firebase/firestore';
+import { Loader2, AlertTriangle, BarChart3, CalendarIcon } from 'lucide-react';
+import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, eachMonthOfInterval, subMonths, isValid, isWithinInterval } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
+import { formatCurrency, cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import type { DateRange } from 'react-day-picker';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
 
 
 const CHART_COLORS = [
@@ -22,11 +28,67 @@ const CHART_COLORS = [
   'hsl(var(--chart-4))', 'hsl(var(--chart-5))', 'hsl(var(--primary))', 'hsl(var(--accent))'
 ];
 
-export default function AnalysisPage() {
-  const { user, loading: authLoading, currency } = useAuth(); // Get currency
+const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_";
+const ALL_TRANSACTION_TYPES_VALUE = "_ALL_TYPES_";
 
-  const { data: transactions, isLoading: transactionsLoading, error } = useQuery<Transaction[], Error>({
-    queryKey: ['transactions', user?.uid, 'allForAnalysis'], 
+const DatePickerWithRange = ({ className, date, onDateChange }: { className?: string; date?: DateRange; onDateChange: (range?: DateRange) => void }) => {
+  return (
+    <div className={cn("grid gap-2", className)}>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            id="date"
+            variant={"outline"}
+            className={cn(
+              "w-full justify-start text-left font-normal",
+              !date && "text-muted-foreground"
+            )}
+          >
+            <CalendarIcon className="mr-2 h-4 w-4" />
+            {date?.from ? (
+              date.to ? (
+                <>
+                  {format(date.from, "LLL dd, y")} -{" "}
+                  {format(date.to, "LLL dd, y")}
+                </>
+              ) : (
+                format(date.from, "LLL dd, y")
+              )
+            ) : (
+              <span>Pick a date range</span>
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            initialFocus
+            mode="range"
+            defaultMonth={date?.from}
+            selected={date}
+            onSelect={onDateChange}
+            numberOfMonths={2}
+          />
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+};
+
+
+export default function AnalysisPage() {
+  const { user, loading: authLoading, currency } = useAuth();
+
+  const [dateRange, setDateRange] = React.useState<DateRange | undefined>(() => {
+    const end = new Date();
+    const start = subMonths(end, 5); // Default to last 6 months
+    return { from: startOfMonth(start), to: endOfMonth(end) };
+  });
+  const [selectedCategory, setSelectedCategory] = React.useState<string>(ALL_CATEGORIES_VALUE);
+  const [transactionTypeFilter, setTransactionTypeFilter] = React.useState<TransactionType | typeof ALL_TRANSACTION_TYPES_VALUE>(ALL_TRANSACTION_TYPES_VALUE);
+
+
+  const { data: allTransactions, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
+    queryKey: ['transactions', user?.uid, 'allForAnalysisPage'], 
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
       return getTransactions(user.uid); 
@@ -34,17 +96,47 @@ export default function AnalysisPage() {
     enabled: !!user && !authLoading,
   });
 
-  const analysisData = _React.useMemo(() => {
-    if (!transactions) return null;
+  const { data: userCategories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error>({
+    queryKey: ['userCategories', user?.uid, 'forAnalysis'],
+    queryFn: () => {
+      if (!user?.uid) return Promise.resolve([]);
+      return getUserCategories(user.uid);
+    },
+    enabled: !!user && !authLoading,
+  });
 
-    const now = new Date();
-    const currentMonthStart = startOfMonth(now);
-    const currentMonthEnd = endOfMonth(now);
 
-    
+  const filteredTransactionsForAnalysis = React.useMemo(() => {
+    if (!allTransactions) return [];
+    let filtered = allTransactions;
+
+    // Filter by date range
+    if (dateRange?.from && dateRange?.to) {
+      const interval = { start: dateRange.from, end: dateRange.to };
+      filtered = filtered.filter(t => isWithinInterval(parseISO(t.date), interval));
+    } else if (dateRange?.from) { // Handle if only 'from' is selected (though UI enforces range)
+        filtered = filtered.filter(t => parseISO(t.date) >= dateRange.from!);
+    }
+
+    // Filter by category
+    if (selectedCategory !== ALL_CATEGORIES_VALUE) {
+      filtered = filtered.filter(t => t.categoryId === selectedCategory);
+    }
+
+    // Filter by transaction type
+    if (transactionTypeFilter !== ALL_TRANSACTION_TYPES_VALUE) {
+      filtered = filtered.filter(t => t.type === transactionTypeFilter);
+    }
+    return filtered;
+  }, [allTransactions, dateRange, selectedCategory, transactionTypeFilter]);
+
+
+  const analysisData = React.useMemo(() => {
+    if (!filteredTransactionsForAnalysis) return null;
+
     const spendingByCategory: { [key: string]: number } = {};
-    transactions
-      .filter(t => t.type === 'expense' && parseISO(t.date) >= currentMonthStart && parseISO(t.date) <= currentMonthEnd)
+    filteredTransactionsForAnalysis
+      .filter(t => t.type === 'expense')
       .forEach(t => {
         spendingByCategory[t.categoryId] = (spendingByCategory[t.categoryId] || 0) + t.amount;
       });
@@ -52,36 +144,35 @@ export default function AnalysisPage() {
       .map(([name, value], index) => ({ name, value, color: CHART_COLORS[index % CHART_COLORS.length] }))
       .sort((a,b) => b.value - a.value);
 
+    
+    const monthsInView = dateRange?.from && dateRange?.to 
+        ? eachMonthOfInterval({ start: dateRange.from, end: dateRange.to })
+        : eachMonthOfInterval({ start: startOfMonth(subMonths(new Date(), 5)), end: endOfMonth(new Date()) });
 
-    
-    const sixMonthsAgo = startOfMonth(subMonths(now, 5)); 
-    const monthsInterval = eachMonthOfInterval({ start: sixMonthsAgo, end: now });
-    
-    const spendingTrendData = monthsInterval.map(monthStart => {
+    const spendingTrendData = monthsInView.map(monthStart => {
       const monthEnd = endOfMonth(monthStart);
-      const monthlySpending = transactions
-        .filter(t => t.type === 'expense' && parseISO(t.date) >= monthStart && parseISO(t.date) <= monthEnd)
+      const monthlySpending = filteredTransactionsForAnalysis
+        .filter(t => t.type === 'expense' && isWithinInterval(parseISO(t.date), {start: monthStart, end: monthEnd}))
         .reduce((sum, t) => sum + t.amount, 0);
       return { month: format(monthStart, 'MMM yy'), spending: monthlySpending };
     });
-
     
-    const incomeVsExpenseData = monthsInterval.map(monthStart => {
+    const incomeVsExpenseData = monthsInView.map(monthStart => {
       const monthEnd = endOfMonth(monthStart);
-      const monthlyIncome = transactions
-        .filter(t => t.type === 'income' && parseISO(t.date) >= monthStart && parseISO(t.date) <= monthEnd)
+      const monthlyIncome = filteredTransactionsForAnalysis
+        .filter(t => t.type === 'income' && isWithinInterval(parseISO(t.date), {start: monthStart, end: monthEnd}))
         .reduce((sum, t) => sum + t.amount, 0);
-      const monthlyExpense = transactions
-        .filter(t => t.type === 'expense' && parseISO(t.date) >= monthStart && parseISO(t.date) <= monthEnd)
+      const monthlyExpense = filteredTransactionsForAnalysis
+        .filter(t => t.type === 'expense' && isWithinInterval(parseISO(t.date), {start: monthStart, end: monthEnd}))
         .reduce((sum, t) => sum + t.amount, 0);
       return { period: format(monthStart, 'MMM yy'), income: monthlyIncome, expense: monthlyExpense };
     });
 
     return { spendingByCategoryData, spendingTrendData, incomeVsExpenseData };
-  }, [transactions]);
+  }, [filteredTransactionsForAnalysis, dateRange]);
 
 
-  if (authLoading || (transactionsLoading && user)) {
+  if (authLoading || ((transactionsLoading || categoriesLoading) && user)) {
     return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-center min-h-[calc(100vh-150px)]">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -102,19 +193,19 @@ export default function AnalysisPage() {
     );
   }
   
-  if (error) {
+  if (transactionsError || categoriesError) {
     return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
         <div className="text-center py-10">
           <AlertTriangle className="mx-auto h-12 w-12 text-destructive mb-4" />
-          <p className="text-destructive">Could not load transaction data for analysis: {error.message}</p>
+          <p className="text-destructive">Could not load data for analysis: {transactionsError?.message || categoriesError?.message}</p>
         </div>
       </div>
     );
   }
 
-  if (!analysisData || transactions?.length === 0) {
+  if (!analysisData || allTransactions?.length === 0) {
      return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
@@ -135,21 +226,72 @@ export default function AnalysisPage() {
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <PageHeader title="Financial Analysis" description="Visualize your spending habits and trends." />
 
+      <Card className="shadow-md">
+        <CardHeader>
+            <CardTitle>Filters</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div>
+                <Label htmlFor="date-range-picker">Date Range</Label>
+                <DatePickerWithRange date={dateRange} onDateChange={setDateRange} />
+            </div>
+            <div>
+                <Label htmlFor="category-filter">Category</Label>
+                <Select value={selectedCategory} onValueChange={setSelectedCategory} disabled={categoriesLoading}>
+                    <SelectTrigger id="category-filter">
+                        <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL_CATEGORIES_VALUE}>All Categories</SelectItem>
+                        {userCategories?.map(cat => (
+                            <SelectItem key={cat.id} value={cat.name}>{cat.name} ({cat.type})</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            <div>
+                <Label>Transaction Type</Label>
+                 <RadioGroup 
+                    value={transactionTypeFilter} 
+                    onValueChange={(value) => setTransactionTypeFilter(value as TransactionType | typeof ALL_TRANSACTION_TYPES_VALUE)}
+                    className="flex space-x-2 pt-2"
+                >
+                    <div className="flex items-center space-x-1">
+                        <RadioGroupItem value={ALL_TRANSACTION_TYPES_VALUE} id="typeAll" />
+                        <Label htmlFor="typeAll" className="font-normal cursor-pointer">All</Label>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                        <RadioGroupItem value="income" id="typeIncome" />
+                        <Label htmlFor="typeIncome" className="font-normal cursor-pointer">Income</Label>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                        <RadioGroupItem value="expense" id="typeExpense" />
+                        <Label htmlFor="typeExpense" className="font-normal cursor-pointer">Expense</Label>
+                    </div>
+                </RadioGroup>
+            </div>
+        </CardContent>
+      </Card>
+
+
       <Tabs defaultValue="spendingBreakdown" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-3 sm:gap-4 mb-6">
-          <TabsTrigger className="text-xs" value="spendingBreakdown">Spending Breakdown</TabsTrigger>
-          <TabsTrigger className="text-xs" value="spendingTrends">Spending Trends</TabsTrigger>
-          <TabsTrigger className="text-xs" value="incomeVsExpense">Income vs. Expense</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4 mb-6">
+          <TabsTrigger className="text-xs sm:text-sm" value="spendingBreakdown">Spending Breakdown</TabsTrigger>
+          <TabsTrigger className="text-xs sm:text-sm" value="spendingTrends">Spending Trends</TabsTrigger>
+          <TabsTrigger className="text-xs sm:text-sm" value="incomeVsExpense">Income vs. Expense</TabsTrigger>
         </TabsList>
 
         <TabsContent value="spendingBreakdown" >
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Spending by Category</CardTitle>
-              <CardDescription>Distribution of your expenses across categories this month ({format(new Date(), "MMMM yyyy")}).</CardDescription>
+              <CardDescription>
+                Distribution of your expenses across categories for the selected period. 
+                Only shows if "All" or "Expense" type is selected.
+              </CardDescription>
             </CardHeader>
             <CardContent className="h-[300px] sm:h-[350px] w-full ">
-            {analysisData.spendingByCategoryData.length > 0 ? (
+            {(transactionTypeFilter === 'expense' || transactionTypeFilter === ALL_TRANSACTION_TYPES_VALUE) && analysisData.spendingByCategoryData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -172,7 +314,9 @@ export default function AnalysisPage() {
                 </PieChart>
               </ResponsiveContainer>
               ) : (
-                 <p className="text-muted-foreground text-center pt-10">No spending data for this month.</p>
+                 <p className="text-muted-foreground text-center pt-10">
+                    {transactionTypeFilter === 'income' ? 'Spending breakdown is not applicable for income only.' : 'No spending data for selected filters.'}
+                </p>
               )}
             </CardContent>
           </Card>
@@ -182,10 +326,13 @@ export default function AnalysisPage() {
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Monthly Spending Trend</CardTitle>
-              <CardDescription>How your spending has changed over the past few months.</CardDescription>
+              <CardDescription>
+                How your spending has changed over the selected period.
+                Only shows if "All" or "Expense" type is selected.
+                </CardDescription>
             </CardHeader>
             <CardContent className="h-[300px] sm:h-[350px] w-full">
-            {analysisData.spendingTrendData.length > 0 ? (
+            {(transactionTypeFilter === 'expense' || transactionTypeFilter === ALL_TRANSACTION_TYPES_VALUE) && analysisData.spendingTrendData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={analysisData.spendingTrendData}>
                   <CartesianGrid strokeDasharray="3 3" />
@@ -197,7 +344,9 @@ export default function AnalysisPage() {
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-                 <p className="text-muted-foreground text-center pt-10">Not enough data for spending trends.</p>
+                 <p className="text-muted-foreground text-center pt-10">
+                    {transactionTypeFilter === 'income' ? 'Spending trend is not applicable for income only.' : 'Not enough data for spending trends with selected filters.'}
+                </p>
             )}
             </CardContent>
           </Card>
@@ -207,7 +356,7 @@ export default function AnalysisPage() {
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Income vs. Expense</CardTitle>
-              <CardDescription>Comparison of your total income and expenses over the past few months.</CardDescription>
+              <CardDescription>Comparison of your total income and expenses over the selected period.</CardDescription>
             </CardHeader>
             <CardContent className="h-[300px] sm:h-[350px] w-full">
             {analysisData.incomeVsExpenseData.length > 0 ? (
@@ -223,7 +372,7 @@ export default function AnalysisPage() {
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-                <p className="text-muted-foreground text-center pt-10">Not enough data for income vs. expense comparison.</p>
+                <p className="text-muted-foreground text-center pt-10">Not enough data for income vs. expense comparison with selected filters.</p>
             )}
             </CardContent>
           </Card>

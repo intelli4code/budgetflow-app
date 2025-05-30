@@ -6,28 +6,25 @@ import PageHeader from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, AlertTriangle, Lightbulb, Sparkles, ShoppingCart, Landmark, Target } from 'lucide-react'; // Added Target
+import { Loader2, AlertTriangle, Lightbulb, Sparkles, ShoppingCart, Landmark, Target, SearchCode } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import type { Transaction, Budget } from '@/types';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Transaction, Budget, TransactionType, DetectedSubscription } from '@/types'; // Added DetectedSubscription
 import { getTransactions, getBudgets } from '@/lib/firebase/firestore';
 import { getFinancialInsights, type FinancialInsightsInput, type FinancialInsightsOutput } from '@/ai/flows/get-financial-insights-flow';
+import { detectSubscriptions, type SubscriptionDetectionInput, type SubscriptionDetectionOutput } from '@/ai/flows/detect-subscriptions-flow'; // Added
 import { format } from 'date-fns';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils';
 
-// Helper to prepare budget data with calculated currentSpent
-// This is crucial because the AI flow needs up-to-date spending.
 const prepareBudgetsWithSpending = (budgets: Budget[], transactions: Transaction[]): FinancialInsightsInput['budgets'] => {
   return budgets.map(budget => {
     let currentSpent = 0;
     if (budget.categoryId) {
-      // Filter transactions for this specific category and for the budget's period if applicable
-      // For simplicity, this example assumes monthly budgets align with all transactions for the category.
-      // A more robust solution would check transaction dates against budget.startDate and budget.endDate.
       currentSpent = transactions
         .filter(t => t.type === 'expense' && t.categoryId === budget.categoryId)
         .reduce((sum, t) => sum + t.amount, 0);
-    } else { // Overall budget (if budget.categoryId is null/undefined)
+    } else { 
       currentSpent = transactions
         .filter(t => t.type === 'expense')
         .reduce((sum, t) => sum + t.amount, 0);
@@ -37,7 +34,7 @@ const prepareBudgetsWithSpending = (budgets: Budget[], transactions: Transaction
       name: budget.name,
       categoryId: budget.categoryId,
       amountBudgeted: budget.amountBudgeted,
-      currentSpent: currentSpent, // Use calculated spending
+      currentSpent: currentSpent,
       type: budget.type,
     };
   });
@@ -54,15 +51,26 @@ const prepareTransactionsForAI = (transactions: Transaction[]): FinancialInsight
   }));
 };
 
+const prepareTransactionsForSubscriptionAI = (transactions: Transaction[]): SubscriptionDetectionInput['transactions'] => {
+  return transactions.map(t => ({
+    id: t.id,
+    amount: t.amount,
+    date: t.date,
+    description: t.description,
+    type: t.type,
+  }));
+};
+
 
 export default function AiInsightsPage() {
   const { user, loading: authLoading, currency } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: transactions, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
     queryKey: ['transactions', user?.uid, 'allForAI'],
     queryFn: () => {
       if (!user?.uid) return Promise.resolve([]);
-      return getTransactions(user.uid);
+      return getTransactions(user.uid); // Fetch all transactions for AI
     },
     enabled: !!user && !authLoading,
   });
@@ -82,21 +90,46 @@ export default function AiInsightsPage() {
         throw new Error("User data, transactions, or budgets not available.");
       }
       const preparedBudgets = prepareBudgetsWithSpending(budgets, transactions);
-      const preparedTransactions = prepareTransactionsForAI(transactions);
+      const preparedAITransactions = prepareTransactionsForAI(transactions);
 
       const input: FinancialInsightsInput = {
-        transactions: preparedTransactions,
+        transactions: preparedAITransactions,
         budgets: preparedBudgets,
         currency: currency,
         currentDate: format(new Date(), 'yyyy-MM-dd'),
       };
       return getFinancialInsights(input);
     },
+    onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['financialInsightsCache', user?.uid]}); // Example cache key
+    }
+  });
+
+  const subscriptionMutation = useMutation<SubscriptionDetectionOutput, Error, void>({
+    mutationFn: async () => {
+        if(!user || !transactions) {
+            throw new Error("User data or transactions not available for subscription detection.");
+        }
+        const preparedSubTransactions = prepareTransactionsForSubscriptionAI(transactions);
+        const input: SubscriptionDetectionInput = {
+            transactions: preparedSubTransactions,
+            currency: currency,
+            currentDate: format(new Date(), 'yyyy-MM-dd'),
+        };
+        return detectSubscriptions(input);
+    },
+    onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['detectedSubscriptionsCache', user?.uid]});
+    }
   });
 
   const handleGenerateInsights = () => {
     insightsMutation.mutate();
   };
+
+  const handleDetectSubscriptions = () => {
+    subscriptionMutation.mutate();
+  }
 
   if (authLoading) {
     return (
@@ -145,25 +178,42 @@ export default function AiInsightsPage() {
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <PageHeader title="AI Financial Insights" description="Unlock personalized advice powered by AI to understand and improve your finances.">
-        <Button onClick={handleGenerateInsights} disabled={insightsMutation.isPending || !transactions || !budgets}>
-          {insightsMutation.isPending ? (
-            <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Generating...</>
-          ) : (
-            <><Sparkles className="mr-2 h-4 w-4" /> Generate Insights</>
-          )}
-        </Button>
+      <PageHeader title="AI Financial Insights" description="Unlock personalized advice and discover hidden subscriptions.">
+        <div className="flex flex-col sm:flex-row gap-2">
+            <Button onClick={handleGenerateInsights} disabled={insightsMutation.isPending || !transactions || !budgets || subscriptionMutation.isPending} className="w-full sm:w-auto">
+            {insightsMutation.isPending ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Generating Financial Tips...</>
+            ) : (
+                <><Sparkles className="mr-2 h-4 w-4" /> Generate Financial Tips</>
+            )}
+            </Button>
+            <Button onClick={handleDetectSubscriptions} disabled={subscriptionMutation.isPending || !transactions || insightsMutation.isPending} className="w-full sm:w-auto">
+            {subscriptionMutation.isPending ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Detecting Subscriptions...</>
+            ) : (
+                <><SearchCode className="mr-2 h-4 w-4" /> Detect Subscriptions</>
+            )}
+            </Button>
+        </div>
       </PageHeader>
 
       {insightsMutation.isError && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Error Generating Insights</AlertTitle>
+          <AlertTitle>Error Generating Financial Tips</AlertTitle>
           <AlertDescription>{insightsMutation.error?.message || "An unknown error occurred."}</AlertDescription>
         </Alert>
       )}
 
-      {!insightsMutation.data && !insightsMutation.isPending && !insightsMutation.isError && (
+      {subscriptionMutation.isError && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Error Detecting Subscriptions</AlertTitle>
+          <AlertDescription>{subscriptionMutation.error?.message || "An unknown error occurred."}</AlertDescription>
+        </Alert>
+      )}
+
+      {(!insightsMutation.data && !insightsMutation.isPending && !insightsMutation.isError && !subscriptionMutation.data && !subscriptionMutation.isPending && !subscriptionMutation.isError) && (
         <Card className="shadow-lg text-center">
           <CardHeader>
             <CardTitle className="flex items-center justify-center">
@@ -172,7 +222,7 @@ export default function AiInsightsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground">Click the "Generate Insights" button to get your personalized financial analysis and tips.</p>
+            <p className="text-muted-foreground">Click the buttons above to get your personalized financial analysis, tips, and detect potential subscriptions.</p>
              {(transactions?.length === 0 && budgets?.length === 0) && (
                 <Alert variant="default" className="mt-4 text-left">
                     <ShoppingCart className="h-4 w-4" />
@@ -194,8 +244,9 @@ export default function AiInsightsPage() {
         </Card>
       )}
 
+      {/* Financial Insights Display */}
       {insightsMutation.data && (
-        <div className="space-y-6">
+        <div className="space-y-6 mt-6">
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle className="flex items-center"><ShoppingCart className="mr-2 h-5 w-5 text-primary" /> Spending Summary</CardTitle>
@@ -236,6 +287,47 @@ export default function AiInsightsPage() {
               </CardContent>
             </Card>
           )}
+        </div>
+      )}
+
+    {/* Subscription Detection Display */}
+    {subscriptionMutation.data && (
+        <div className="space-y-6 mt-8 pt-6 border-t">
+          <Card className="shadow-lg">
+            <CardHeader>
+              <CardTitle className="flex items-center"><SearchCode className="mr-2 h-5 w-5 text-primary" /> Suspected Subscriptions</CardTitle>
+              <CardDescription>AI has identified these potential recurring subscriptions based on your transaction history.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {subscriptionMutation.data.suspectedSubscriptions.length > 0 ? (
+                <ul className="space-y-4">
+                  {subscriptionMutation.data.suspectedSubscriptions.map((sub, index) => (
+                    <li key={index} className="p-4 bg-muted/50 rounded-md border">
+                      <div className="flex justify-between items-center mb-1">
+                        <h4 className="font-semibold text-foreground">{sub.name}</h4>
+                        <Badge variant="outline">{sub.frequency}</Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        Estimated Amount: {formatCurrency(sub.estimatedAmount, sub.currency)}
+                      </p>
+                      <div className="mt-2">
+                        <p className="text-xs font-medium text-muted-foreground mb-1">Supporting Transactions:</p>
+                        <ul className="list-disc list-inside pl-2 space-y-1">
+                          {sub.transactions.slice(0,3).map(tx => ( // Show up to 3 example transactions
+                            <li key={tx.id} className="text-xs text-muted-foreground">
+                              {format(parseISO(tx.date), 'MMM d, yyyy')}: {tx.description} ({formatCurrency(tx.amount, sub.currency)})
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-center py-4">No suspected subscriptions found in your recent transactions.</p>
+              )}
+            </CardContent>
+          </Card>
         </div>
       )}
     </div>

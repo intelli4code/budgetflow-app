@@ -13,21 +13,34 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, MapPin, Zap, Loader2, ListPlus } from 'lucide-react'; // Removed Paperclip, Trash2, FileText
-import { format } from 'date-fns';
+import { CalendarIcon, MapPin, Zap, Loader2, ListPlus, Repeat, XCircle } from 'lucide-react';
+import { format, parseISO, addMonths } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
-import type { PastTransaction, Transaction, FirestoreTransactionData, Category, TransactionType } from '@/types';
-// Removed MAX_FILE_SIZE_BYTES from '@/lib/constants';
+import type { PastTransaction, Transaction, FirestoreTransactionData, Category, TransactionType, RecurrenceSettings } from '@/types';
+import { RECURRENCE_FREQUENCIES, RECURRENCE_FREQUENCY_LABELS } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
 import { addTransaction, updateTransaction, getUserCategories } from '@/lib/firebase/firestore';
-// Removed import { uploadReceiptImage, deleteReceiptImage } from '@/lib/firebase/storage';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-// Removed import Image from 'next/image';
 import Link from 'next/link';
+import { Switch } from '@/components/ui/switch'; // Added Switch
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'; // Added Accordion
 
+const recurrenceSchema = z.object({
+    isRecurring: z.boolean().default(false),
+    frequency: z.enum(RECURRENCE_FREQUENCIES).optional(),
+    endDate: z.date().optional().nullable(),
+}).refine(data => {
+    if (data.isRecurring && !data.frequency) {
+        return false; // Frequency is required if isRecurring is true
+    }
+    return true;
+}, {
+    message: "Frequency is required for recurring transactions.",
+    path: ["frequency"],
+});
 
 const transactionFormSchema = z.object({
   type: z.enum(['income', 'expense']).default('expense'),
@@ -37,7 +50,7 @@ const transactionFormSchema = z.object({
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
-  // photoUrl: z.string().optional().nullable(), // Removed
+  recurrence: recurrenceSchema.optional(),
 });
 
 type TransactionFormValues = z.infer<typeof transactionFormSchema>;
@@ -61,30 +74,28 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
 
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
   
-  // Removed file related state
-  // const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
-  // const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
-  // const [currentPhotoUrl, setCurrentPhotoUrl] = React.useState<string | null | undefined>(transaction?.photoUrl);
-  // const fileInputRef = React.useRef<HTMLInputElement>(null);
-
-
   const form = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
       type: transaction?.type || 'expense',
       amount: transaction?.amount || undefined,
-      date: transaction?.date ? new Date(transaction.date) : new Date(),
+      date: transaction?.date ? parseISO(transaction.date) : new Date(),
       categoryId: transaction?.categoryId || '',
       description: transaction?.description || '',
       paymentMethod: transaction?.paymentMethod || '',
       location: transaction?.location || '',
-      // photoUrl: transaction?.photoUrl || null, // Removed
+      recurrence: transaction?.recurrence ? {
+        isRecurring: transaction.recurrence.isRecurring,
+        frequency: transaction.recurrence.frequency,
+        endDate: transaction.recurrence.endDate ? parseISO(transaction.recurrence.endDate) : null,
+      } : { isRecurring: false, frequency: 'monthly', endDate: null },
     },
   });
 
   const { register, handleSubmit, control, formState: { errors, isSubmitting: isFormSubmitting }, watch, setValue, reset } = form;
   const descriptionValue = watch('description');
   const transactionType = watch('type');
+  const recurrenceSettings = watch('recurrence');
 
   const { data: userCategories, isLoading: categoriesLoading, error: categoriesError } = useQuery<Category[], Error>({
     queryKey: ['userCategories', user?.uid],
@@ -106,18 +117,19 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       reset({
         type: transaction.type,
         amount: transaction.amount,
-        date: new Date(transaction.date),
+        date: parseISO(transaction.date),
         categoryId: transaction.categoryId, 
         description: transaction.description,
         paymentMethod: transaction.paymentMethod || '',
         location: transaction.location || '',
-        // photoUrl: transaction.photoUrl || null, // Removed
+        recurrence: transaction.recurrence ? {
+            isRecurring: transaction.recurrence.isRecurring,
+            frequency: transaction.recurrence.frequency,
+            endDate: transaction.recurrence.endDate ? parseISO(transaction.recurrence.endDate) : null,
+        } : { isRecurring: false, frequency: 'monthly', endDate: null },
       });
-      // setCurrentPhotoUrl(transaction.photoUrl); // Removed
-      // setPreviewUrl(transaction.photoUrl?.includes('.pdf') ? null : transaction.photoUrl || null); // Removed
-      // setSelectedFile(null); // Removed
     } else {
-       reset({
+       reset({ // Default values for new transaction
         type: 'expense',
         amount: undefined,
         date: new Date(),
@@ -125,27 +137,33 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         description: '',
         paymentMethod: '',
         location: '',
-        // photoUrl: null, // Removed
+        recurrence: { isRecurring: false, frequency: 'monthly', endDate: null },
       });
-      // setCurrentPhotoUrl(null); // Removed
-      // setPreviewUrl(null); // Removed
-      // setSelectedFile(null); // Removed
     }
   }, [transaction, reset]);
 
   const mutation = useMutation({
-    mutationFn: async (data: { formValues: TransactionFormValues }) => { // Removed fileToUpload, existingPhotoUrlFromTransaction
+    mutationFn: async (data: TransactionFormValues) => {
       if (!user) throw new Error("User not authenticated");
       
-      // Removed file upload and photoUrl handling logic
       const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
-          ...data.formValues,
-          date: data.formValues.date.toISOString(),
-          // photoUrl: undefined, // Removed
+          type: data.type,
+          amount: data.amount,
+          date: data.date.toISOString(),
+          categoryId: data.categoryId,
+          description: data.description,
+          paymentMethod: data.paymentMethod || '',
+          location: data.location || '',
+          recurrence: data.recurrence?.isRecurring ? {
+              isRecurring: true,
+              frequency: data.recurrence.frequency!, // Assert non-null due to schema validation
+              endDate: data.recurrence.endDate ? data.recurrence.endDate.toISOString() : null,
+              // nextDueDate: calculateNextDueDate(data.date, data.recurrence.frequency!) // Could be added
+          } : null,
       };
       
       if (isEditMode && transaction?.id) {
-        await updateTransaction(user.uid, transaction.id, transactionDataToSave); // Removed oldPhotoUrl
+        await updateTransaction(user.uid, transaction.id, transactionDataToSave);
       } else {
         await addTransaction(user.uid, transactionDataToSave);
       }
@@ -157,21 +175,15 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
       queryClient.invalidateQueries({ queryKey: ['transaction', user?.uid, transaction?.id] });
-      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] }); // For dashboard summary
+      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] }); // For budget currentSpent recalculation
+      queryClient.invalidateQueries({ queryKey: ['analysisData', user?.uid]}); // For analysis page
 
 
       if (isEditMode && transaction?.id) {
         router.push(`/transactions/${transaction.id}`); 
       } else {
-        form.reset({
-            type: 'expense', amount: undefined, date: new Date(), categoryId: '', 
-            description: '', paymentMethod: '', location: '' // Removed photoUrl
-        }); 
-        // setCurrentPhotoUrl(null); // Removed
-        // setPreviewUrl(null); // Removed
-        // setSelectedFile(null); // Removed
-        // if (fileInputRef.current) fileInputRef.current.value = ""; // Removed
+        reset(); // Reset to default for new transaction form
         router.push('/transactions'); 
       }
     },
@@ -185,10 +197,8 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   });
 
   const onSubmit = (data: TransactionFormValues) => {
-    mutation.mutate({formValues: data }); // Removed fileToUpload and existingPhotoUrlFromTransaction
+    mutation.mutate(data);
   };
-
-  // handleFileChange, handleRemovePhoto removed
 
   const handleDescriptionBlur = async () => {
     if (descriptionValue && descriptionValue.trim().length > 2 && !form.getValues('categoryId') && !isEditMode) {
@@ -200,7 +210,6 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         };
         const result = await categorizeTransaction(aiInput);
         if (result.category) {
-          
           const suggestedCatExists = availableCategories.find(cat => cat.name === result.category);
           if (suggestedCatExists) {
             setValue('categoryId', result.category, { shouldValidate: true });
@@ -362,9 +371,106 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
               </div>
             </div>
           </div>
-          
-          {/* Removed photo upload section */}
-          {/* errors.photoUrl check removed */}
+
+          <Accordion type="single" collapsible className="w-full">
+            <AccordionItem value="recurrence">
+              <AccordionTrigger>
+                <div className="flex items-center gap-2">
+                  <Repeat className="h-4 w-4 text-muted-foreground" />
+                  Recurring Transaction (Optional)
+                </div>
+              </AccordionTrigger>
+              <AccordionContent className="space-y-4 pt-4">
+                <div className="flex items-center space-x-2">
+                  <Controller
+                    name="recurrence.isRecurring"
+                    control={control}
+                    render={({ field }) => (
+                      <Switch
+                        id="isRecurring"
+                        checked={field.value}
+                        onCheckedChange={(checked) => {
+                            field.onChange(checked);
+                            if (!checked) { // If turning off recurrence, clear related fields
+                                setValue('recurrence.frequency', undefined);
+                                setValue('recurrence.endDate', null);
+                            } else if (checked && !recurrenceSettings?.frequency) {
+                                setValue('recurrence.frequency', 'monthly'); // Default frequency if turning on
+                            }
+                        }}
+                        disabled={isProcessing}
+                      />
+                    )}
+                  />
+                  <Label htmlFor="isRecurring" className="cursor-pointer">Mark as recurring</Label>
+                </div>
+
+                {recurrenceSettings?.isRecurring && (
+                  <>
+                    <div>
+                      <Label htmlFor="recurrenceFrequency">Frequency</Label>
+                      <Controller
+                        name="recurrence.frequency"
+                        control={control}
+                        render={({ field }) => (
+                          <Select
+                            onValueChange={field.onChange}
+                            value={field.value}
+                            disabled={isProcessing}
+                          >
+                            <SelectTrigger id="recurrenceFrequency">
+                              <SelectValue placeholder="Select frequency" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {RECURRENCE_FREQUENCIES.map(freq => (
+                                <SelectItem key={freq} value={freq}>
+                                  {RECURRENCE_FREQUENCY_LABELS[freq]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                      {errors.recurrence?.frequency && <p className="text-sm text-destructive mt-1">{errors.recurrence.frequency.message}</p>}
+                    </div>
+                    <div>
+                      <Label htmlFor="recurrenceEndDate">End Date (Optional)</Label>
+                       <div className="flex items-center gap-2">
+                        <Controller
+                            name="recurrence.endDate"
+                            control={control}
+                            render={({ field }) => (
+                            <Popover>
+                                <PopoverTrigger asChild>
+                                <Button
+                                    variant={"outline"}
+                                    className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}
+                                    disabled={isProcessing}
+                                >
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    {field.value ? format(field.value, "PPP") : 
+                                    <span>Never (or pick a date)</span>}
+                                </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0">
+                                <Calendar mode="single" selected={field.value || undefined} onSelect={field.onChange} initialFocus disabled={(date) => date < new Date(new Date().setHours(0,0,0,0))} />
+                                </PopoverContent>
+                            </Popover>
+                            )}
+                        />
+                        {recurrenceSettings?.endDate && (
+                            <Button variant="ghost" size="icon" onClick={() => setValue('recurrence.endDate', null)} disabled={isProcessing} aria-label="Clear end date">
+                                <XCircle className="h-4 w-4 text-muted-foreground"/>
+                            </Button>
+                        )}
+                        </div>
+                      {errors.recurrence?.endDate && <p className="text-sm text-destructive mt-1">{errors.recurrence.endDate.message}</p>}
+                    </div>
+                  </>
+                )}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
 
           <CardFooter className="flex justify-end pt-4 px-0">
             <Button type="submit" className="w-full sm:w-auto" disabled={isProcessing}>
