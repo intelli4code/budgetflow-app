@@ -6,7 +6,7 @@ import type { Transaction } from "@/types";
 import { formatCurrency } from "@/lib/utils";
 import { format, parseISO } from 'date-fns';
 import type { DateRange } from 'react-day-picker';
-import type { TransactionFilterType } from '@/app/export/page'; // Import from ExportPage
+import type { TransactionFilterType } from '@/app/export/page';
 
 interface DetailedTransactionsReportProps {
   transactions: Transaction[];
@@ -17,24 +17,24 @@ interface DetailedTransactionsReportProps {
 
 const getReportStyles = () => `
   /* Custom font for better aesthetics */
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
 
   .report-root-container-detailed {
     font-family: 'Inter', sans-serif;
-    background-color: #f3f4f6 !important;
+    background-color: #f3f4f6 !important; /* Light gray page background */
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
     padding: 2rem;
     width: 100%; /* Should be controlled by html2canvas width option */
-    min-height: 100vh; /* For visual consistency if rendered in DOM, less relevant for capture */
+    min-height: 100vh; /* For visual consistency if rendered in DOM */
     box-sizing: border-box;
     position: relative; /* For absolute positioning of watermark relative to this container */
   }
 
   .watermark-overlay-export {
-    position: absolute; /* Will be relative to .report-root-container-detailed */
+    position: absolute;
     top: 0;
     left: 0;
     width: 100%;
@@ -42,9 +42,9 @@ const getReportStyles = () => `
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1; /* Content should be above it */
+    z-index: 1; /* Content should be below it */
     pointer-events: none;
-    overflow: hidden; /* Important to prevent rotated text from expanding container */
+    overflow: hidden;
   }
 
   .watermark-text-export {
@@ -54,9 +54,9 @@ const getReportStyles = () => `
     text-align: center;
     line-height: 1.2;
     white-space: nowrap;
-    transform: rotate(-45deg) scale(1.5); /* Scale to ensure it covers more area */
-    font-size: 6vw; /* Adjust based on typical capture width, e.g., 800px */
-    opacity: 1 !important; /* Ensure opacity is not inherited */
+    transform: rotate(-45deg) scale(1.5);
+    font-size: 6vw;
+    opacity: 1 !important;
   }
 
   .watermark-subtext-export {
@@ -67,15 +67,15 @@ const getReportStyles = () => `
   }
 
   .report-main-content-card {
-    max-width: 56rem; /* approx 896px (Tailwind max-w-4xl) */
-    width: 100%; /* Take full width of parent for capture sizing */
+    max-width: 56rem; /* approx 896px */
+    width: 100%;
     background-color: #ffffff !important;
-    box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); /* shadow-lg */
+    box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
     border-radius: 0.5rem; /* rounded-lg */
     padding: 2rem; /* p-8 */
-    margin-top: 1rem; /* Reduced from my-8 to fit better in typical A4 proportion */
+    margin-top: 1rem;
     margin-bottom: 1rem;
-    position: relative; /* To ensure content is above the absolute watermark if watermark is child */
+    position: relative;
     z-index: 2;
     box-sizing: border-box;
   }
@@ -129,86 +129,77 @@ const getReportStyles = () => `
     font-weight: 500;
   }
 
-
   .table-container-export {
-    overflow-x: auto; /* Should not be needed if table width is managed */
-    border-radius: 0.375rem; /* rounded-md, slightly smaller than card */
+    overflow-x: auto;
+    border-radius: 0.375rem; /* rounded-md */
     border: 1px solid #e5e7eb !important; /* border-gray-200 */
     margin-top: 1rem;
   }
   .styled-table-export {
-    width: 100%; /* Use width 100% instead of min-width */
-    border-collapse: collapse; /* Changed from separate for cleaner lines */
+    width: 100%;
+    border-collapse: collapse;
   }
   .styled-table-export th, .styled-table-export td {
-    padding: 0.75rem 1rem; /* px-4 py-3 is Tailwind default, example uses px-6 */
+    padding: 0.75rem 1rem; /* px-4 py-3 */
     text-align: left;
     border-bottom: 1px solid #e5e7eb !important;
     font-size: 0.875rem; /* text-sm */
+    white-space: nowrap;
   }
   .styled-table-export thead {
      background-color: #f9fafb !important; /* bg-gray-50 */
   }
   .styled-table-export th {
-    font-weight: 600; /* Example uses font-medium, but 600 is more typical for TH */
-    color: #374151 !important; /* text-gray-700 from example, but 500 is header text */
+    font-weight: 600;
+    color: #374151 !important; /* text-gray-700 */
     text-transform: uppercase;
     letter-spacing: 0.05em; /* tracking-wider */
-    white-space: nowrap;
   }
   
   .styled-table-export tbody {
     background-color: #ffffff !important; /* bg-white */
   }
+  .styled-table-export td.date-cell,
   .styled-table-export td.category-cell {
     font-weight: 500; /* font-medium */
     color: #111827 !important; /* text-gray-900 */
-    white-space: nowrap;
   }
   .styled-table-export td.description-cell {
     color: #374151 !important; /* text-gray-700 */
     white-space: normal; /* Allow description to wrap */
-    min-width: 150px; /* Give description some space */
+    min-width: 150px;
   }
   .styled-table-export td.amount-cell {
-    color: #374151 !important; /* text-gray-700 */
-    white-space: nowrap;
-    text-align: right; /* Amounts usually right-aligned */
+    text-align: right;
   }
   .styled-table-export td.amount-income {
-    color: #15803d !important; /* Tailwind green-700 for better contrast */
+    color: #15803d !important; /* Tailwind green-700 */
     font-weight: 600;
   }
   .styled-table-export td.amount-expense {
-    color: #b91c1c !important; /* Tailwind red-700 for better contrast */
+    color: #b91c1c !important; /* Tailwind red-700 */
     font-weight: 600;
-  }
-
-  .styled-table-export tr:last-child td { /* Only applies to last data row if total row is separate */
-     /* border-bottom: none;  Let total row have its border */
   }
 
   .total-row-export td {
     font-weight: 700 !important;
-    background-color: #e0f2fe !important;
-    border-top: 2px solid #90cdf4 !important;
+    background-color: #e0f2fe !important; /* Light blue for total row */
+    border-top: 2px solid #90cdf4 !important; /* Stronger top border */
     color: #1f2937 !important;
-    font-size: 0.95rem; /* Slightly larger than data rows */
-    white-space: nowrap;
+    font-size: 0.95rem;
   }
   .total-row-export td:first-child {
      text-align: right;
      padding-right: 1rem;
   }
    .total-row-export td:last-child {
-     text-align: right; /* Align total amount to the right */
+     text-align: right;
   }
-
 
   .report-footer-notes {
     margin-top: 2rem; /* mt-8 */
     color: #4b5563 !important; /* text-gray-600 */
-    font-size: 0.8125rem; /* Slightly smaller text-sm */
+    font-size: 0.8125rem;
     line-height: 1.25rem;
     text-align: center;
   }
@@ -239,17 +230,14 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         if (transactionFilter === 'all') {
             return acc + (t.type === 'income' ? t.amount : -t.amount);
         }
-        // For income/expense specific reports, sum amounts directly
         return acc + t.amount; 
     }, 0);
     
-    const displayTotalAmount = transactionFilter === 'all' ? totalAmount : totalAmount; // totalAmount is already positive sum for income/expense
-
     return (
       <div ref={ref} className="report-root-container-detailed">
         <style dangerouslySetInnerHTML={{ __html: reportStyles }} />
         
-        <div className="watermark-overlay-export">
+        <div id="watermark-overlay-export" className="watermark-overlay-export">
             <div className="watermark-text-export">
                 EXPENSE TRACKER
                 <span className="watermark-subtext-export">By Hamza Munir</span>
@@ -264,12 +252,12 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
             <div className="report-info-grid">
                 <div className="info-item">
-                    <label htmlFor="reportTypeInput">Report Type</label>
-                    <div id="reportTypeInput" className="info-value">{transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)} Transactions</div>
+                    <label htmlFor="reportTypeInfo">Report Type</label>
+                    <div id="reportTypeInfo" className="info-value">{transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)} Transactions</div>
                 </div>
                 <div className="info-item">
-                    <label htmlFor="reportDateInput">Report Generated</label>
-                    <div id="reportDateInput" className="info-value">{generationDate}</div>
+                    <label htmlFor="reportDateInfo">Report Generated</label>
+                    <div id="reportDateInfo" className="info-value">{generationDate}</div>
                 </div>
             </div>
 
@@ -277,6 +265,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
                 <table className="styled-table-export">
                     <thead>
                         <tr>
+                            <th>Date</th>
                             <th>Category</th>
                             <th>Description</th>
                             <th>Amount</th>
@@ -286,29 +275,30 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
                         {transactions && transactions.length > 0 ? (
                             transactions.map((t) => (
                             <tr key={t.id}>
+                                <td className="date-cell">{format(parseISO(t.date), 'MMM d, yyyy')}</td>
                                 <td className="category-cell">{t.categoryId}</td>
                                 <td className="description-cell">{t.description}</td>
                                 <td className={`amount-cell ${t.type === 'income' ? 'amount-income' : 'amount-expense'}`}>
-                                 {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, currency)}
+                                 {t.type === 'income' ? '+' : ''}{formatCurrency(t.amount, currency)}
                                 </td>
                             </tr>
                             ))
                         ) : (
                             <tr>
-                                <td colSpan={3} style={{ textAlign: 'center', padding: '2rem', color: '#6b7280' }}>
+                                <td colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#6b7280' }}>
                                     No transactions match the selected criteria.
                                 </td>
                             </tr>
                         )}
                         {transactions && transactions.length > 0 && (
                            <tr className="total-row-export">
-                                <td colSpan={2}>{totalLabel}:</td>
-                                <td className={
+                                <td colSpan={3} style={{textAlign: 'right'}}>{totalLabel}:</td>
+                                <td className={`amount-cell ${
                                   transactionFilter === 'all' ? (totalAmount >= 0 ? 'amount-income' : 'amount-expense') : 
-                                  (transactionFilter === 'income' || totalAmount >=0) ? 'amount-income' : 'amount-expense' // ensure positive for expense filter
-                                }>
+                                  (transactionFilter === 'income' || totalAmount >=0) ? 'amount-income' : 'amount-expense'
+                                }`}>
                                     {transactionFilter === 'all' && totalAmount < 0 ? '-' : ''}
-                                    {formatCurrency(transactionFilter === 'all' && totalAmount < 0 ? Math.abs(totalAmount) : displayTotalAmount, currency)}
+                                    {formatCurrency(transactionFilter === 'all' && totalAmount < 0 ? Math.abs(totalAmount) : totalAmount, currency)}
                                 </td>
                             </tr>
                         )}
@@ -328,3 +318,4 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
 DetailedTransactionsReport.displayName = 'DetailedTransactionsReport';
 export default DetailedTransactionsReport;
+

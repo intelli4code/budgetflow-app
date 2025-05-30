@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { DollarSign, TrendingUp, PlusCircle, Loader2, AlertTriangle } from "lucide-react"; // ListFilter removed
+import { DollarSign, TrendingUp, PlusCircle, Loader2, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import PageHeader from "@/components/shared/PageHeader";
 import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from 'recharts';
@@ -14,7 +14,8 @@ import type { Transaction, Budget } from "@/types";
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
 import { getTransactions, getBudgets } from '@/lib/firebase/firestore'; 
-import { formatCurrency } from '@/lib/utils'; // Import formatCurrency
+import { formatCurrency } from '@/lib/utils';
+import { useGlobalLoading } from '@/contexts/GlobalLoadingContext'; // Added
 
 const mockSpendingDataColors = [ 
   'hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))',
@@ -23,7 +24,8 @@ const mockSpendingDataColors = [
 
 
 export default function DashboardPage() {
-  const { user, loading: authLoading, currency } = useAuth(); // Get currency from useAuth
+  const { user, loading: authLoading, currency } = useAuth();
+  const { setIsLoadingPage } = useGlobalLoading(); // Added
   const [budgetProgress, setBudgetProgress] = React.useState(0);
   
   if (user && !authLoading) {
@@ -144,9 +146,9 @@ export default function DashboardPage() {
 
   if (transactionsError || budgetsError) {
     const errorToLog = transactionsError || budgetsError;
-    const errorMessage = errorToLog?.message || "Unknown error occurred.";
-    
+    let errorMessage = "Unknown error occurred.";
     if (errorToLog) {
+        errorMessage = errorToLog.message;
         console.error(`[DashboardPage] Displaying full error object:`, JSON.stringify(errorToLog, Object.getOwnPropertyNames(errorToLog as object)));
     }
     console.error(`[DashboardPage] Displaying error: ${errorMessage}`);
@@ -162,6 +164,11 @@ export default function DashboardPage() {
       </div>
     );
   }
+
+  const handleAddTransactionClick = () => {
+    setIsLoadingPage(true);
+    // Router push will be handled by Link component
+  };
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -290,7 +297,7 @@ export default function DashboardPage() {
       
       <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6">
         <Button size="lg" className="rounded-full shadow-xl h-14 w-14 sm:h-16 sm:w-16 p-0" asChild>
-          <Link href="/transactions/new">
+          <Link href="/transactions/new" onClick={handleAddTransactionClick}>
             <PlusCircle className="h-7 w-7 sm:h-8 sm:w-8" />
             <span className="sr-only">Add Transaction</span>
           </Link>

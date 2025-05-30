@@ -1,4 +1,5 @@
-// import Image from 'next/image'; // Temporarily commented out
+
+// import Image from 'next/image';
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -9,11 +10,12 @@ interface LogoProps extends HTMLAttributes<HTMLDivElement> {
 export function Logo({ className, ...props }: LogoProps) {
   return (
     <div
-      className={cn("flex items-center justify-center text-xl font-semibold text-primary", className)} // Basic styling for text logo
-      aria-label="BudgetFlow App Icon"
+      className={cn("flex items-center justify-center text-xl font-semibold", className)}
+      aria-label="BudgetFlow App Logo"
       {...props}
     >
-      BF {/* Placeholder Text Logo */}
+      <span className="text-primary">Budget</span>
+      <span className="text-accent">Flow</span>
     </div>
   );
 }

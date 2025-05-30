@@ -18,18 +18,20 @@ import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import type { UserSettings } from '@/types';
 import { getUserSettings } from '@/lib/firebase/firestore';
+import { deleteProfilePicture as deleteOldProfilePicStorage } from '@/lib/firebase/storage'; // Renamed for clarity
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  currency: string; // Added currency
-  userSettings: UserSettings | null; // Added userSettings
+  currency: string;
+  userSettings: UserSettings | null;
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   signupWithEmail: (email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUserProfileName: (newName: string) => Promise<void>;
-  refreshUserSettings: () => Promise<void>; // Added for manual refresh
+  updateUserProfilePhotoURL: (newPhotoURL: string | null) => Promise<void>; // New method
+  refreshUserSettings: () => Promise<void>;
 }
 
 const AuthContext = React.createContext<AuthContextType | undefined>(undefined);
@@ -39,7 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = React.useState(true);
   const [initialAuthProcessed, setInitialAuthProcessed] = React.useState(false);
   const [userSettings, setUserSettings] = React.useState<UserSettings | null>(null);
-  const [currency, setCurrency] = React.useState<string>('USD'); // Default currency
+  const [currency, setCurrency] = React.useState<string>('USD');
 
   const { toast } = useToast();
   const router = useRouter();
@@ -52,20 +54,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setCurrency(settings?.currency || 'USD');
       } catch (error) {
         console.error("Error fetching user settings in AuthContext:", error);
-        setUserSettings(null); // Reset on error
-        setCurrency('USD'); // Fallback to default
-        // Optionally toast an error, but might be too noisy on every auth change
+        setUserSettings(null);
+        setCurrency('USD');
       }
     } else {
       setUserSettings(null);
-      setCurrency('USD'); // Reset to default if no user
+      setCurrency('USD');
     }
   }, []);
 
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      await fetchUserSettings(currentUser); // Fetch settings on auth change
+      await fetchUserSettings(currentUser);
       setLoading(false);
       if (!initialAuthProcessed) {
         setInitialAuthProcessed(true);
@@ -118,13 +119,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      // User state will be updated by onAuthStateChanged, which also fetches settings
       toast({ title: 'Login Successful', description: 'Welcome back!' });
       router.push('/'); 
     } catch (error) {
       handleAuthError(error as AuthError, 'logging in with Google');
     } finally {
-      setLoading(false); // Loading false after potential settings fetch completes via onAuthStateChanged
+      // setLoading(false); // setLoading(false) will be handled by onAuthStateChanged -> fetchUserSettings
     }
   };
 
@@ -136,9 +136,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       router.push('/');
     } catch (error) {
       handleAuthError(error as AuthError, 'logging in');
-    } finally {
-      setLoading(false);
+      setLoading(false); // Ensure loading is false on error
     }
+    // setLoading(false) is also implicitly handled by onAuthStateChanged
   }
 
   const signupWithEmail = async (email: string, pass: string) => {
@@ -149,24 +149,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       router.push('/');
     } catch (error) {
       handleAuthError(error as AuthError, 'signing up');
-    } finally {
-      setLoading(false);
+      setLoading(false); // Ensure loading is false on error
     }
+     // setLoading(false) is also implicitly handled by onAuthStateChanged
   }
 
   const logout = async () => {
     setLoading(true);
     try {
       await firebaseSignOut(auth);
-      setUser(null); 
-      setUserSettings(null); // Clear settings on logout
-      setCurrency('USD'); // Reset currency on logout
+      // setUser(null) and setUserSettings(null) etc. will be handled by onAuthStateChanged
       toast({ title: 'Logged Out', description: 'You have been successfully logged out.' });
       router.push('/login');
     } catch (error) {
       handleAuthError(error as AuthError, 'logging out');
     } finally {
-      setLoading(false);
+      setLoading(false); // Explicitly set loading false here as onAuthStateChanged might be slower
     }
   };
 
@@ -175,16 +173,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toast({ title: "Error", description: "You must be logged in to update your profile.", variant: "destructive" });
       return;
     }
-    setLoading(true); 
+    // setLoading(true); // Consider if this specific action needs global loading
     try {
       await updateProfile(auth.currentUser, { displayName: newName });
-      const updatedUser = { ...auth.currentUser, displayName: newName } as User;
-      setUser(updatedUser); // Update local user state immediately
+      // Create a new user object for local state update to trigger re-render
+      const updatedUser = Object.assign({}, auth.currentUser, { displayName: newName });
+      setUser(updatedUser as User);
       toast({ title: "Profile Updated", description: "Your display name has been updated." });
     } catch (error) {
       handleAuthError(error as AuthError, "updating profile name");
     } finally {
-      setLoading(false);
+      // setLoading(false);
+    }
+  };
+
+  const updateUserProfilePhotoURL = async (newPhotoURL: string | null) => {
+    if (!auth.currentUser) {
+      toast({ title: "Error", description: "You must be logged in to update your profile picture.", variant: "destructive" });
+      throw new Error("User not authenticated for profile picture update.");
+    }
+    // setLoading(true);
+    try {
+      const oldPhotoURL = auth.currentUser.photoURL;
+      await updateProfile(auth.currentUser, { photoURL: newPhotoURL });
+      
+      // Create a new user object for local state update
+      const updatedUser = Object.assign({}, auth.currentUser, { photoURL: newPhotoURL });
+      setUser(updatedUser as User);
+      
+      // If there was an old photo URL and it's different from the new one, delete the old one from storage
+      if (oldPhotoURL && oldPhotoURL !== newPhotoURL) {
+        // Assuming deleteOldProfilePicStorage takes userId and the old URL
+        await deleteOldProfilePicStorage(auth.currentUser.uid, oldPhotoURL);
+      }
+      toast({ title: "Profile Picture Updated", description: "Your profile picture has been updated." });
+    } catch (error) {
+      handleAuthError(error as AuthError, "updating profile picture");
+      throw error; // Re-throw to be caught by useMutation's onError
+    } finally {
+      // setLoading(false);
     }
   };
   
@@ -195,7 +222,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [fetchUserSettings]);
 
 
-  const value = { user, loading, currency, userSettings, loginWithGoogle, loginWithEmail, signupWithEmail, logout, updateUserProfileName, refreshUserSettings };
+  const value = { 
+    user, 
+    loading, 
+    currency, 
+    userSettings, 
+    loginWithGoogle, 
+    loginWithEmail, 
+    signupWithEmail, 
+    logout, 
+    updateUserProfileName, 
+    updateUserProfilePhotoURL, // Add new method
+    refreshUserSettings 
+  };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

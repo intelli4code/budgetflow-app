@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, Paperclip, MapPin, Zap, Loader2, Trash2, Image as ImageIcon, ListPlus } from 'lucide-react';
+import { CalendarIcon, Paperclip, MapPin, Zap, Loader2, Trash2, FileText, ListPlus } from 'lucide-react'; // Added FileText
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -37,7 +37,7 @@ const transactionFormSchema = z.object({
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
-  photoUrl: z.string().optional().nullable(),
+  photoUrl: z.string().optional().nullable(), // Can be image URL or marker for PDF
 });
 
 type TransactionFormValues = z.infer<typeof transactionFormSchema>;
@@ -62,6 +62,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
   
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null); // For image previews
   const [currentPhotoUrl, setCurrentPhotoUrl] = React.useState<string | null | undefined>(transaction?.photoUrl);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -112,6 +113,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         photoUrl: transaction.photoUrl || null,
       });
       setCurrentPhotoUrl(transaction.photoUrl);
+      setPreviewUrl(transaction.photoUrl?.includes('.pdf') ? null : transaction.photoUrl || null);
       setSelectedFile(null); 
     } else {
        reset({
@@ -125,32 +127,37 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         photoUrl: null,
       });
       setCurrentPhotoUrl(null);
+      setPreviewUrl(null);
       setSelectedFile(null);
     }
   }, [transaction, reset]);
 
   const mutation = useMutation({
-    mutationFn: async (data: { formValues: TransactionFormValues, fileToUpload?: File | null, existingPhotoUrl?: string | null }) => {
+    mutationFn: async (data: { formValues: TransactionFormValues, fileToUpload?: File | null, existingPhotoUrlFromTransaction?: string | null }) => {
       if (!user) throw new Error("User not authenticated");
-      let photoUrl = data.existingPhotoUrl;
-      if (data.fileToUpload) {
-        if (data.existingPhotoUrl) {
-          
+      
+      let finalPhotoUrl = data.existingPhotoUrlFromTransaction; // Start with existing URL
+
+      if (data.fileToUpload) { // If a new file is selected for upload
+        if (data.existingPhotoUrlFromTransaction) {
+          // Delete old file from storage ONLY if a new one is successfully uploaded
+          // This deletion is now handled inside updateTransaction or addTransaction logic if a new URL is generated
         }
-        photoUrl = await uploadReceiptImage(user.uid, data.fileToUpload);
-      } else if (data.formValues.photoUrl === null && data.existingPhotoUrl) {
-        await deleteReceiptImage(data.existingPhotoUrl);
-        photoUrl = null;
+        finalPhotoUrl = await uploadReceiptImage(user.uid, data.fileToUpload);
+      } else if (data.formValues.photoUrl === null && data.existingPhotoUrlFromTransaction) {
+        // If photoUrl is explicitly set to null (meaning user removed it) and there was an existing one
+        await deleteReceiptImage(data.existingPhotoUrlFromTransaction);
+        finalPhotoUrl = null;
       }
 
       const transactionDataToSave: Omit<FirestoreTransactionData, 'createdAt' | 'updatedAt' | 'userId'> = {
           ...data.formValues,
           date: data.formValues.date.toISOString(),
-          photoUrl: photoUrl || undefined, 
+          photoUrl: finalPhotoUrl || undefined, // Ensure it's string | undefined
       };
       
       if (isEditMode && transaction?.id) {
-        await updateTransaction(user.uid, transaction.id, transactionDataToSave, transaction.photoUrl);
+        await updateTransaction(user.uid, transaction.id, transactionDataToSave, transaction.photoUrl); // Pass old URL for conditional deletion
       } else {
         await addTransaction(user.uid, transactionDataToSave);
       }
@@ -169,8 +176,12 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       if (isEditMode && transaction?.id) {
         router.push(`/transactions/${transaction.id}`); 
       } else {
-        form.reset(); 
+        form.reset({
+            type: 'expense', amount: undefined, date: new Date(), categoryId: '', 
+            description: '', paymentMethod: '', location: '', photoUrl: null
+        }); 
         setCurrentPhotoUrl(null);
+        setPreviewUrl(null);
         setSelectedFile(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
         router.push('/transactions'); 
@@ -186,7 +197,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   });
 
   const onSubmit = (data: TransactionFormValues) => {
-    mutation.mutate({formValues: data, fileToUpload: selectedFile, existingPhotoUrl: transaction?.photoUrl});
+    mutation.mutate({formValues: data, fileToUpload: selectedFile, existingPhotoUrlFromTransaction: transaction?.photoUrl});
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -199,26 +210,35 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
           variant: "destructive",
         });
         setSelectedFile(null);
+        setPreviewUrl(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
       setSelectedFile(file);
-      setValue('photoUrl', "PENDING_UPLOAD"); 
-      setCurrentPhotoUrl(URL.createObjectURL(file)); 
+      setValue('photoUrl', "PENDING_UPLOAD"); // Mark that a file is pending
+      if (file.type.startsWith('image/')) {
+        setPreviewUrl(URL.createObjectURL(file));
+      } else {
+        setPreviewUrl(null); // No visual preview for non-images like PDF, but file is selected
+      }
+      setCurrentPhotoUrl("PENDING_UPLOAD"); // For consistency with photoUrl field
     } else {
       setSelectedFile(null);
-      if (!transaction?.photoUrl) {
+      setPreviewUrl(null);
+      if (!transaction?.photoUrl) { // If not editing or no existing photo
         setValue('photoUrl', null);
         setCurrentPhotoUrl(null);
-      } else {
+      } else { // Revert to existing photo if file selection is cancelled
         setValue('photoUrl', transaction.photoUrl);
         setCurrentPhotoUrl(transaction.photoUrl);
+        setPreviewUrl(transaction.photoUrl?.includes('.pdf') ? null : transaction.photoUrl || null);
       }
     }
   };
   
   const handleRemovePhoto = () => {
     setSelectedFile(null);
+    setPreviewUrl(null);
     setValue('photoUrl', null); 
     setCurrentPhotoUrl(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -398,28 +418,61 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
           </div>
           
           <div>
-            <Label htmlFor="photo">Attach Receipt (Image, Max {MAX_FILE_SIZE_BYTES / (1024*1024)}MB)</Label>
+            <Label htmlFor="photo">Attach Receipt (Image/PDF, Max {MAX_FILE_SIZE_BYTES / (1024*1024)}MB)</Label>
             <div className="flex items-center gap-2">
-                <Input id="photo" type="file" className="flex-grow" accept="image/*" onChange={handleFileChange} ref={fileInputRef} disabled={isProcessing} />
+                <Input 
+                  id="photo" 
+                  type="file" 
+                  className="flex-grow" 
+                  accept="image/*,application/pdf" 
+                  onChange={handleFileChange} 
+                  ref={fileInputRef} 
+                  disabled={isProcessing} 
+                />
                 <Paperclip className="h-5 w-5 text-muted-foreground" />
             </div>
-            {currentPhotoUrl && (
-                <div className="mt-2 relative group w-32 h-32">
-                    <Image src={currentPhotoUrl} alt="Receipt preview" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="receipt image"/>
-                    <Button 
-                        type="button" 
-                        variant="destructive" 
-                        size="icon" 
-                        className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 p-0"
-                        onClick={handleRemovePhoto}
-                        aria-label="Remove photo"
-                        disabled={isProcessing}
-                    >
-                        <Trash2 className="h-3 w-3" />
-                    </Button>
-                </div>
+
+            {/* Preview Area */}
+            {(previewUrl || (selectedFile && selectedFile.type === 'application/pdf') || (currentPhotoUrl && !selectedFile)) && (
+              <div className="mt-2 relative group w-full sm:w-48 min-h-[5rem] border border-dashed rounded-md p-2 flex flex-col items-center justify-center">
+                {previewUrl && selectedFile?.type.startsWith('image/') && (
+                  <Image src={previewUrl} alt="Receipt preview" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="receipt image"/>
+                )}
+                {selectedFile && selectedFile.type === 'application/pdf' && (
+                  <div className="text-center">
+                    <FileText className="h-10 w-10 mx-auto text-muted-foreground mb-1" />
+                    <p className="text-xs text-muted-foreground truncate max-w-full">{selectedFile.name}</p>
+                  </div>
+                )}
+                {!selectedFile && currentPhotoUrl && currentPhotoUrl !== "PENDING_UPLOAD" && (
+                  <>
+                    {currentPhotoUrl.toLowerCase().includes('.pdf') ? (
+                       <div className="text-center">
+                        <FileText className="h-10 w-10 mx-auto text-muted-foreground mb-1" />
+                        <p className="text-xs text-muted-foreground truncate max-w-full">Current PDF Attached</p>
+                        <a href={currentPhotoUrl} target="_blank" rel="noopener noreferrer" className="text-primary text-xs hover:underline">View PDF</a>
+                      </div>
+                    ) : (
+                      <Image src={currentPhotoUrl} alt="Current receipt" layout="fill" objectFit="cover" className="rounded-md" data-ai-hint="receipt image"/>
+                    )}
+                  </>
+                )}
+                {(selectedFile || currentPhotoUrl) && (
+                  <Button 
+                      type="button" 
+                      variant="destructive" 
+                      size="icon" 
+                      className="absolute top-1 right-1 opacity-70 group-hover:opacity-100 transition-opacity h-6 w-6 p-0"
+                      onClick={handleRemovePhoto}
+                      aria-label="Remove photo"
+                      disabled={isProcessing}
+                  >
+                      <Trash2 className="h-3 w-3" />
+                  </Button>
+                )}
+              </div>
             )}
-             {errors.photoUrl && <p className="text-sm text-destructive mt-1">{errors.photoUrl.message}</p>}
+            {errors.photoUrl && <p className="text-sm text-destructive mt-1">{errors.photoUrl.message}</p>}
           </div>
 
           <CardFooter className="flex justify-end pt-4 px-0">
@@ -432,5 +485,3 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
     </Card>
   );
 }
-
-    

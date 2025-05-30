@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Menu, Bell, UserCircle, Search, PlusCircle, LogOut, Loader2 } from 'lucide-react';
 import { NAV_ITEMS, APP_NAME } from '@/lib/constants';
 import { Logo } from '@/components/icons/Logo';
-import NavLink from './NavLink'; // NavLink will now handle its own loading trigger
+import NavLink from './NavLink';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
@@ -14,21 +14,19 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import * as React from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useGlobalLoading } from '@/contexts/GlobalLoadingContext'; // Added
+import { useGlobalLoading } from '@/contexts/GlobalLoadingContext';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const currentPathname = usePathname(); // Renamed for clarity
+  const currentPathname = usePathname();
   const router = useRouter();
   const { user, loading: authLoading, logout } = useAuth();
-  const { setIsLoadingPage } = useGlobalLoading(); // Added
+  const { setIsLoadingPage } = useGlobalLoading();
   const [isMobileNavOpen, setIsMobileNavOpen] = React.useState(false);
 
-  // Effect to turn off loading dialog when pathname changes
   React.useEffect(() => {
     setIsLoadingPage(false);
   }, [currentPathname, setIsLoadingPage]);
 
-  const protectedRoutes = NAV_ITEMS.map(item => item.href); 
   const isPublicPage = ['/login', '/signup'].includes(currentPathname);
 
   React.useEffect(() => {
@@ -37,17 +35,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [user, authLoading, currentPathname, router, isPublicPage]);
 
-  // Handle navigation click for links not using NavLink component
   const handleGenericLinkClick = (targetHref: string) => {
     if (targetHref !== currentPathname) {
       setIsLoadingPage(true);
     }
-    // For mobile, also close the sheet
     if (isMobileNavOpen) {
         setIsMobileNavOpen(false);
     }
   };
-
 
   if (authLoading && !isPublicPage) {
     return (
@@ -66,24 +61,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const getUserFallback = () => {
-    if (user?.email) {
-      return user.email.charAt(0).toUpperCase();
-    }
+    if (user?.displayName) return user.displayName.charAt(0).toUpperCase();
+    if (user?.email) return user.email.charAt(0).toUpperCase();
     return "U";
   }
 
   return (
     <div className="flex min-h-screen w-full bg-background">
-      {/* Desktop Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-10 hidden w-64 flex-col border-r bg-sidebar text-sidebar-foreground sm:flex">
         <div className="flex h-16 items-center border-b border-sidebar-border px-6 shrink-0">
           <Link href="/" className="flex items-center gap-2 font-semibold" onClick={() => handleGenericLinkClick('/')}>
-            <Logo className="h-8 w-auto text-sidebar-primary" />
+            <Logo className="h-8 w-auto text-sidebar-foreground" /> {/* Use text-sidebar-foreground for better contrast */}
           </Link>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto p-4">
           {NAV_ITEMS.map((item) => (
-            <NavLink key={item.href} item={item} /> // NavLink handles its own loading trigger
+            <NavLink key={item.href} item={item} />
           ))}
         </nav>
         <div className="mt-auto p-4 border-t border-sidebar-border">
@@ -96,9 +89,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex flex-1 flex-col sm:pl-64">
-        {/* Mobile Header & Desktop Header */}
         <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-card px-4 sm:px-6">
-          {/* Mobile Nav Trigger */}
           <Sheet open={isMobileNavOpen} onOpenChange={setIsMobileNavOpen}>
             <SheetTrigger asChild>
               <Button variant="outline" size="icon" className="sm:hidden shrink-0">
@@ -109,17 +100,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <SheetContent side="left" className="flex flex-col bg-sidebar text-sidebar-foreground p-0 w-64 sm:w-72">
               <div className="flex h-16 items-center border-b border-sidebar-border px-6">
                 <Link href="/" className="flex items-center gap-2 font-semibold" onClick={() => handleGenericLinkClick('/')}>
-                  <Logo className="h-8 w-auto text-sidebar-primary" />
+                  <Logo className="h-8 w-auto text-sidebar-foreground" />
                 </Link>
               </div>
               <nav className="grid gap-2 text-lg font-medium p-4">
                 {NAV_ITEMS.map((item) => (
-                  // Use NavLink here as well for consistency if its styling matches
-                  // Or apply similar logic directly to this Link
                    <NavLink 
                       key={item.href} 
                       item={item} 
-                      onClick={() => setIsMobileNavOpen(false)} // NavLink's internal onClick will also trigger loading
+                      onClick={() => setIsMobileNavOpen(false)}
                     />
                 ))}
               </nav>
@@ -144,8 +133,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 type="search"
-                placeholder="Search..." 
+                placeholder="Search transactions..." 
                 className="pl-8 w-full sm:w-[200px] lg:w-[250px] bg-background" 
+                // Add logic here to actually perform search - this is just UI for now
               />
             </form>
             <Button variant="ghost" size="icon" className="rounded-full">
@@ -156,7 +146,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src={user?.photoURL || "https://placehold.co/100x100.png"} alt="User avatar" data-ai-hint="user avatar"/>
+                    <AvatarImage src={user?.photoURL || undefined} alt={user?.displayName || "User avatar"} data-ai-hint="user avatar"/>
                     <AvatarFallback>{getUserFallback()}</AvatarFallback>
                   </Avatar>
                   <span className="sr-only">Toggle user menu</span>
