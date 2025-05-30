@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, FileText, BarChart2, FileSpreadsheet, Info, ScrollText, ListChecks } from 'lucide-react';
+import { AlertTriangle, Loader2, FileText, Info, ListChecks, BarChart2 } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
@@ -21,9 +21,8 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format, parseISO, isValid, startOfMonth, endOfMonth } from 'date-fns';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { ScrollArea } from '@/components/ui/scroll-area';
+// ScrollArea removed as preview is removed
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-
 
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
   const [startDate, setStartDate] = React.useState<Date | undefined>(date?.from);
@@ -43,7 +42,7 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
 
   const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newEndDateString = e.target.value;
-    const newEndDate = newEndDateString ? new Date(newEndDateString + "T00:00:00") : undefined;
+    const newEndDate = newEndDateString ? new Date(newEndDateString + "T23:59:59") : undefined;
     setEndDate(newEndDate);
     onDateChange({ from: startDate, to: newEndDate });
   };
@@ -70,13 +69,13 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
 };
 
 type ExportReportType = 'transactions' | 'summary';
-type TransactionFilterType = 'all' | 'income' | 'expense';
+export type TransactionFilterType = 'all' | 'income' | 'expense';
 
 
 export default function ExportPage() {
   const { user, loading: authLoading, currency } = useAuth();
   const { toast } = useToast();
-  const [reportType, setReportType] = React.useState<ExportReportType>('summary');
+  const [reportType, setReportType] = React.useState<ExportReportType>('transactions');
   const [fileFormat, setFileFormat] = React.useState<'pdf' | 'png'>('pdf');
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(() => {
     const now = new Date();
@@ -122,7 +121,7 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    return filtered.sort((a, b) => parseISO(b.date).getTime() - parseISO(a.date).getTime()); // Sort descending for report
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
@@ -139,25 +138,23 @@ export default function ExportPage() {
       toast({ title: "Validation Error", description: "Start date cannot be after end date.", variant: "destructive" });
       return;
     }
-     if (transactionsForReport.length === 0 && reportType !== 'summary') {
+     if (transactionsForReport.length === 0 && reportType === 'transactions') {
       toast({ title: "No Data", description: "No transactions match your criteria for the selected period.", variant: "default" });
       return;
     }
 
     setIsGenerating(true);
-    const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions';
-    const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
-
+    const reportTypeNameTitle = reportType === 'summary' ? 'Financial Summary' : 
+      `${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)} Transaction Report`;
+    
     toast({
-      title: `Generating ${reportTypeName}${filterName}...`,
+      title: `Generating ${reportTypeNameTitle}...`,
       description: `Exporting as ${fileFormat.toUpperCase()}. This may take a moment.`,
     });
 
     const safeDate = format(new Date(), 'yyyy-MM-dd');
-    let fileNameBase = `BudgetFlow_${reportType === 'summary' ? 'Summary' : 'Transactions'}`;
-    if (reportType === 'transactions') {
-      fileNameBase += `_${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)}`;
-    }
+    let fileNameBase = `BudgetFlow_${reportType === 'summary' ? 'Summary' : 
+      (transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1).replace('_', '') + '_Report')}`;
     fileNameBase += `_${safeDate}`;
 
 
@@ -166,35 +163,36 @@ export default function ExportPage() {
         setIsGenerating(false);
         return;
     }
+    
+    await new Promise(resolve => setTimeout(resolve, 1500)); // Ensure content is rendered
 
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    let canvasBackgroundColor = '#F7FAFC'; // Default for new detailed canvas
-    if (reportType === 'summary') {
-      canvasBackgroundColor = 'hsl(var(--card))'; // modern summary is card background
+    let canvasBackgroundColor = 'hsl(var(--card))'; // Default for summary
+    if (reportType === 'transactions') {
+      canvasBackgroundColor = '#f3f4f6'; // Background for the "page" of the detailed report, as per HTML example
     }
-
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 1.5, // Adjusted scale
-            useCORS: true,
+            scale: 2, // Higher scale for better quality
+            useCORS: true, // Important for external fonts like Google Fonts
             backgroundColor: canvasBackgroundColor,
+            width: reportCaptureRef.current.scrollWidth, // Capture full width
+            height: reportCaptureRef.current.scrollHeight, // Capture full scrollable height
             windowWidth: reportCaptureRef.current.scrollWidth,
-            width: reportCaptureRef.current.offsetWidth, // Use offsetWidth for actual rendered width
-            height: reportCaptureRef.current.scrollHeight,
-            scrollY: -window.scrollY, 
+            windowHeight: reportCaptureRef.current.scrollHeight,
             scrollX: 0,
+            scrollY: 0, // Capture from the top of the element
             allowTaint: true,
+            logging: false, // Disable html2canvas logging for cleaner console
         });
-        const imgData = canvas.toDataURL('image/png', 0.92); // Slightly adjusted quality
+        const imgData = canvas.toDataURL('image/png', 1.0); // Max quality PNG
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
             link.download = `${fileNameBase}.png`;
             link.href = imgData;
             link.click();
-            toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PNG) downloaded.`, variant: "default" });
+            toast({ title: "Report Generated", description: `${reportTypeNameTitle} (PNG) downloaded.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
                 orientation: canvas.width > canvas.height ? 'l' : 'p',
@@ -204,11 +202,11 @@ export default function ExportPage() {
             });
             pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST');
             pdf.save(`${fileNameBase}.pdf`);
-            toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PDF) downloaded.`, variant: "default" });
+            toast({ title: "Report Generated", description: `${reportTypeNameTitle} (PDF) downloaded.`, variant: "default" });
         }
     } catch (err) {
         console.error("Error generating report:", err);
-        toast({ title: "Export Error", description: `Failed to generate ${reportTypeName}. ${(err as Error).message || 'Check console for details.'}`, variant: "destructive" });
+        toast({ title: "Export Error", description: `Failed to generate ${reportTypeNameTitle}. ${(err as Error).message || 'Check console for details.'}`, variant: "destructive" });
     } finally {
         setIsGenerating(false);
     }
@@ -246,23 +244,26 @@ export default function ExportPage() {
     );
   }
   
-  const noDataForPreview = reportType === 'transactions' && transactionsForReport.length === 0;
-
-
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
       <PageHeader title="Export Data" description="Generate reports of your financial data." />
 
       {/* Hidden div for capturing report content */}
-      <div ref={reportCaptureRef} className="absolute -left-[9999px] top-auto w-auto h-auto" aria-hidden="true">
+      <div ref={reportCaptureRef} className="absolute -left-[9999px] top-auto w-auto h-auto p-0 m-0" aria-hidden="true">
+        {/* This div will contain the report component to be captured by html2canvas */}
         {reportType === 'summary' ? (
             <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
         ) : (
-            <DetailedTransactionsReport transactions={transactionsForReport} currency={currency} dateRange={dateRange} />
+            <DetailedTransactionsReport 
+                transactions={transactionsForReport} 
+                currency={currency} 
+                dateRange={dateRange}
+                transactionFilter={transactionFilter} 
+            />
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-1 gap-8"> {/* Changed to single column for options */}
+      <div className="grid grid-cols-1 md:grid-cols-1 gap-8">
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>Export Options</CardTitle>
@@ -321,8 +322,6 @@ export default function ExportPage() {
               <Label htmlFor="dateRange">Date Range</Label>
               <DatePickerWithRangePlaceholder date={dateRange} onDateChange={setDateRange} />
             </div>
-
-            {/* Removed Export Style Dropdown */}
 
             <div className="space-y-2">
               <Label htmlFor="fileFormat">File Format</Label>
