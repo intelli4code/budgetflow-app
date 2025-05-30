@@ -97,7 +97,12 @@ export default function ExportPage() {
     if (dateRange && dateRange.from && dateRange.to) {
       filtered = filtered.filter(t => {
         const transactionDate = parseISO(t.date);
-        return transactionDate >= dateRange.from! && transactionDate <= dateRange.to!;
+        // Ensure dates are compared at the beginning of the day for `from` and end of day for `to` for inclusiveness
+        const fromDate = new Date(dateRange.from!);
+        fromDate.setHours(0, 0, 0, 0);
+        const toDate = new Date(dateRange.to!);
+        toDate.setHours(23, 59, 59, 999);
+        return transactionDate >= fromDate && transactionDate <= toDate;
       });
     }
 
@@ -132,13 +137,13 @@ export default function ExportPage() {
 
 
     setIsGenerating(true);
-    const reportTypeName = reportType === 'summary' ? 'Summary Report' : 'Detailed Transactions Report';
-    const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light';
+    const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions Report';
+    const styleName = exportStyle === 'modern' ? 'Modern Dark' : 'Simple Light';
     const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
     
     toast({
       title: `Generating ${reportTypeName}${filterName}...`,
-      description: `Exporting as ${fileFormat.toUpperCase()}. Style: ${styleName}.`,
+      description: `Exporting as ${fileFormat.toUpperCase()}. Style: ${styleName}. This may take a moment.`,
     });
 
     const safeDate = format(new Date(), 'yyyy-MM-dd');
@@ -146,7 +151,7 @@ export default function ExportPage() {
     if (reportType === 'transactions') {
       fileNameBase += `_${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)}`;
     }
-    fileNameBase += `_${safeDate}`;
+    fileNameBase += `_${styleName.replace(' ', '_')}_${safeDate}`;
     
     if (!reportCaptureRef || !reportCaptureRef.current) {
         toast({ title: "Error", description: "Could not prepare report for capture.", variant: "destructive" });
@@ -154,22 +159,22 @@ export default function ExportPage() {
         return;
     }
     
-    // Ensure content is rendered before capture
-    await new Promise(resolve => setTimeout(resolve, 300)); 
+    // Ensure content is rendered before capture by waiting a bit
+    await new Promise(resolve => setTimeout(resolve, 500)); 
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: reportType === 'summary' ? 2 : 1.5, 
+            scale: 2, // Increased scale for better resolution
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff', // modern uses white bg on container now
+            backgroundColor: exportStyle === 'modern' ? '#1A202C' : '#ffffff', 
             windowWidth: reportCaptureRef.current.scrollWidth, 
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
-            scrollY: -window.scrollY, // Important for capturing full content
+            scrollY: -window.scrollY, 
             scrollX: 0,
-            allowTaint: true, // May help with certain cross-origin issues if useCORS is not enough
+            allowTaint: true,
         });
-        const imgData = canvas.toDataURL('image/png');
+        const imgData = canvas.toDataURL('image/png', 0.95); // High quality PNG
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -179,11 +184,12 @@ export default function ExportPage() {
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PNG) downloaded. Style: ${styleName}.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
-                orientation: canvas.width > canvas.height ? 'l' : 'p', // Use 'l' or 'p'
+                orientation: canvas.width > canvas.height ? 'l' : 'p',
                 unit: 'px',
-                format: [canvas.width, canvas.height]
+                format: [canvas.width, canvas.height],
+                compress: true, // Enable PDF compression
             });
-            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST'); // Use FAST compression
             pdf.save(`${fileNameBase}.pdf`);
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PDF) downloaded. Style: ${styleName}.`, variant: "default" });
         }
@@ -249,7 +255,7 @@ export default function ExportPage() {
                   <RadioGroupItem value="summary" id="summary" />
                   <Label htmlFor="summary" className="font-normal cursor-pointer flex items-center">
                     <BarChart2 className="h-4 w-4 mr-2 text-muted-foreground" />
-                    Income & Expense Summary
+                    Financial Summary
                   </Label>
                 </div>
                 <div className="flex items-center space-x-2">
@@ -264,7 +270,7 @@ export default function ExportPage() {
 
             {reportType === 'transactions' && (
               <div className="space-y-2 pl-4 border-l-2 ml-2">
-                <Label>Transaction Filter</Label>
+                <Label>Filter Transactions</Label>
                 <RadioGroup
                   value={transactionFilter}
                   onValueChange={(value) => setTransactionFilter(value as TransactionFilterType)}
@@ -298,7 +304,7 @@ export default function ExportPage() {
                   <SelectValue placeholder="Select style" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="modern">Default Modern</SelectItem>
+                  <SelectItem value="modern">Default Modern Dark</SelectItem>
                   <SelectItem value="simpleLight">Simple Light</SelectItem>
                 </SelectContent>
               </Select>
@@ -332,7 +338,7 @@ export default function ExportPage() {
             <div className="text-sm text-muted-foreground pt-2 flex items-start">
               <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
               <span>
-                Note: For long detailed reports, PDF format is recommended. Complex styles might render differently. Ensure the preview looks correct before exporting.
+                Note: For long detailed reports, PDF format is recommended. Ensure the preview reflects the desired content before exporting. Browser performance may vary with very long reports.
               </span>
             </div>
           </CardContent>
@@ -346,6 +352,7 @@ export default function ExportPage() {
             </CardHeader>
             <CardContent>
               <ScrollArea className="h-[600px] w-full border rounded-md p-1 bg-muted/30">
+                {/* This div is the actual target for html2canvas */}
                 <div ref={reportCaptureRef} id="report-capture-content" className="bg-background p-0 rounded-lg w-full">
                     {reportType === 'summary' && (
                         <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
@@ -353,14 +360,15 @@ export default function ExportPage() {
                     {reportType === 'transactions' && (
                         <DetailedTransactionsReport transactions={transactionsForReport} currency={currency} dateRange={dateRange} styleTemplate={exportStyle} />
                     )}
-                     {transactionsForReport.length === 0 && !transactionsLoading && (
-                        <div className="text-center py-10 text-muted-foreground">
+                     {(!transactionsForReport || transactionsForReport.length === 0) && !transactionsLoading && (
+                        <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
+                            {reportType === 'summary' ? <BarChart2 className="h-12 w-12 mb-3 text-gray-400"/> : <FileText className="h-12 w-12 mb-3 text-gray-400"/>}
                             <p>No transactions match your current filter criteria for the selected period.</p>
                             <p>Adjust your filters or date range to see a preview.</p>
                         </div>
                     )}
                     {transactionsLoading && (
-                         <div className="text-center py-10 text-muted-foreground">
+                         <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
                             <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary mb-2" />
                             <p>Loading transaction data for preview...</p>
                         </div>

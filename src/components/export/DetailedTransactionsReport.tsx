@@ -22,88 +22,80 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       ? `${format(dateRange.from, 'PP')} - ${format(dateRange.to, 'PP')}`
       : 'All Time';
 
-    // Styles based on the provided image for 'modern'
+    // Styles based on the provided image for 'modern' (dark theme)
     const getModernStyles = () => `
       .report-container-detailed-modern {
         font-family: 'Arial', sans-serif;
-        color: #333;
-        background-color: #ffffff; /* Overall container background */
-        padding: 40px 20px; /* More padding for a document feel */
+        color: #E2E8F0; /* Default light text for dark background */
+        background-color: #1A202C; /* Dark charcoal/blue background */
+        padding: 30px 20px;
         width: 100%;
-        max-width: 800px; /* Constrain width for better layout */
-        margin: 0 auto; /* Center the report content */
+        max-width: 800px; 
+        margin: 0 auto; 
       }
       .report-header-detailed-modern {
         text-align: center;
-        margin-bottom: 20px;
+        margin-bottom: 25px;
       }
       .report-header-detailed-modern h1 {
-        font-size: 28px;
-        color: #64B5F6; /* Muted blue from PRD */
+        font-size: 26px; /* Slightly smaller than previous modern */
+        color: #FFFFFF; /* White title */
         font-weight: bold;
-        margin-bottom: 5px;
-      }
-      .report-header-detailed-modern .header-underline {
-        width: 100%;
-        height: 3px;
-        background-color: #64B5F6; /* Muted blue */
-        margin: 10px auto 25px auto; /* Space after title, before subheadings */
+        margin-bottom: 8px;
       }
       .report-header-detailed-modern p {
-        font-size: 14px;
-        color: #555555; /* Darker gray for subheadings */
-        margin: 4px 0;
+        font-size: 13px;
+        color: #A0AEC0; /* Light gray for subheadings */
+        margin: 3px 0;
       }
       .report-table-detailed-modern {
         width: 100%;
-        border-collapse: separate; /* Use separate for spacing if needed, or collapse */
-        border-spacing: 0; /* Remove spacing if separate */
+        border-collapse: collapse; 
         margin-top: 20px;
-        border: none; /* No overall table border if cells have their own */
+        border: none;
       }
       .report-table-detailed-modern th, 
       .report-table-detailed-modern td {
         padding: 10px 12px;
         text-align: left;
-        font-size: 13px;
-        border-bottom: 1px solid #ffffff; /* White border between rows on black bg */
-      }
-      .report-table-detailed-modern th:not(:last-child),
-      .report-table-detailed-modern td:not(:last-child) {
-        border-right: 1px solid #ffffff; /* White border between cells */
+        font-size: 12px;
+        border-bottom: 1px solid #2D3748; /* Darker border for rows */
       }
       .report-table-detailed-modern thead tr {
-        background-color: transparent !important; /* Header row transparent */
+        background-color: #2D3748 !important; /* Slightly lighter dark for header bg */
       }
       .report-table-detailed-modern thead th {
-        color: #212529 !important; /* Blackish text for header cells */
+        color: #E2E8F0 !important; /* Light text for header */
         font-weight: bold;
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        border-bottom: 2px solid #cccccc; /* Gray border below headers */
-        border-right: none; /* No vertical borders for header cells */
+        border-bottom: 2px solid #4A5568; /* Contrasting border below headers */
       }
       .report-table-detailed-modern tbody tr {
-        background-color: #000000 !important; /* Black background for body rows */
-        color: #ffffff !important; /* White text for body rows */
+        background-color: transparent !important; /* Inherit container dark bg */
+        color: #CBD5E0 !important; /* Lighter gray for body text */
+      }
+      .report-table-detailed-modern tbody tr:hover {
+        background-color: #2D3748 !important; /* Hover effect */
       }
       .report-table-detailed-modern tbody tr:last-child td {
-         border-bottom: none; /* No bottom border for the last row's cells */
+         border-bottom: none;
       }
       .report-table-detailed-modern .amount-expense {
-        color: #F48FB1 !important; /* Pinkish-red for expense, ensure good contrast on black */
+        color: #F56565 !important; /* Red for expense */
         font-weight: bold;
       }
       .report-table-detailed-modern .amount-income {
-        color: #A5D6A7 !important; /* Accent green for income */
+        color: #48BB78 !important; /* Green for income */
         font-weight: bold;
       }
       .watermark-detailed-modern {
         text-align: center;
-        margin-top: 40px;
+        margin-top: 30px;
         padding-top: 15px;
-        font-size: 12px;
-        color: #888888; /* Muted gray for watermark */
+        font-size: 11px;
+        color: #718096; /* Medium gray for watermark */
+        border-top: 1px solid #2D3748;
       }
     `;
 
@@ -185,11 +177,10 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
     if (!transactions || transactions.length === 0) {
       return (
-        <div ref={ref} className={`p-8 text-center text-muted-foreground font-sans ${containerClass}`}>
+        <div ref={ref} className={`p-8 text-center font-sans ${containerClass} ${isModern ? 'text-muted-foreground' : 'text-gray-500'}`}>
           <style jsx global>{stylesToApply}</style>
           <div className={headerClass}>
             <h1>Detailed Transaction Report</h1>
-            {isModern && <div className="header-underline"></div>}
             <p>Period: {formattedDateRange}</p>
             <p>Currency: {currency}</p>
           </div>
@@ -202,47 +193,44 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     }
 
     return (
-      <div ref={ref} className={`font-sans ${containerClass}`}>
+      <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? '#1A202C' : '#ffffff' }}>
         <style jsx global>{`
           @media print {
             body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           }
           ${stylesToApply}
         `}</style>
-        <div className={containerClass}>
-          <div className={headerClass}>
-            <h1>Detailed Transaction Report</h1>
-            {isModern && <div className="header-underline"></div>}
-            <p>Period: {formattedDateRange}</p>
-            <p>Currency: {currency}</p>
-          </div>
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th>Category</th>
-                <th>Type</th>
-                <th>Amount</th>
+        <div className={headerClass}>
+          <h1>Detailed Transaction Report</h1>
+          <p>Period: {formattedDateRange}</p>
+          <p>Currency: {currency}</p>
+        </div>
+        <table className={tableClass}>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th>Type</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {transactions.map((t) => (
+              <tr key={t.id}>
+                <td>{format(parseISO(t.date), 'PP')}</td>
+                <td>{t.description}</td>
+                <td>{t.categoryId}</td>
+                <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
+                <td className={t.type === 'expense' ? 'amount-expense' : 'amount-income'}>
+                  {formatCurrency(t.amount, currency)}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {transactions.map((t) => (
-                <tr key={t.id}>
-                  <td>{format(parseISO(t.date), 'PP')}</td>
-                  <td>{t.description}</td>
-                  <td>{t.categoryId}</td>
-                  <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
-                  <td className={t.type === 'expense' ? 'amount-expense' : 'amount-income'}>
-                    {formatCurrency(t.amount, currency)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className={watermarkClass}>
-            Expense tracker by Hamza Munir
-          </div>
+            ))}
+          </tbody>
+        </table>
+        <div className={watermarkClass}>
+          Expense tracker by Hamza Munir
         </div>
       </div>
     );
