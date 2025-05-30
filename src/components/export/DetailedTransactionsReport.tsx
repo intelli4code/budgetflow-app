@@ -24,83 +24,87 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
     const getModernStyles = () => `
       .report-container-detailed-modern {
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-        color: hsl(215, 25%, 85%); /* Light gray text */
-        background-color: hsl(222, 47%, 11%); /* Very dark blue-gray background */
-        padding: 25px;
+        font-family: 'Arial', sans-serif; /* Changed font for a more standard look based on image */
+        color: #333333; /* Default text color for subtitles */
+        background-color: #ffffff !important; /* White background for the entire report */
+        padding: 30px 20px;
         width: 100%;
-        max-width: 800px; 
+        max-width: 800px; /* Max width for better layout control */
         margin: 0 auto; 
         box-sizing: border-box;
       }
       .report-header-detailed-modern {
         text-align: center;
-        margin-bottom: 30px;
+        margin-bottom: 25px;
       }
       .report-header-detailed-modern h1 {
-        font-size: 26px; 
-        color: hsl(0, 0%, 100%); /* White */
-        font-weight: 600;
-        margin-bottom: 8px;
-        letter-spacing: 0.5px;
+        font-size: 28px; /* Large title */
+        color: #007bff; /* Light blue color for title */
+        font-weight: bold;
+        margin-bottom: 10px;
       }
       .report-header-detailed-modern h5 {
         font-size: 14px;
-        color: hsl(215, 20%, 65%); /* Medium-light gray */
-        font-weight: 400;
-        margin: 4px 0;
+        color: #555555; /* Darker gray for subtitles */
+        font-weight: normal;
+        margin: 5px 0;
       }
       .report-header-detailed-modern hr.title-hr {
         border: 0;
-        height: 1px;
-        background-color: hsl(223, 20%, 30%); /* Subtle border color */
-        margin-top: 20px;
+        height: 2px; /* Thicker line */
+        background-color: #007bff; /* Light blue line */
+        margin-top: 15px;
         margin-bottom: 30px;
+        width: 100%; /* Full width of the header */
       }
       .report-table-wrapper-modern {
-        border-radius: 8px;
-        overflow: hidden; /* To clip table corners */
-        border: 1px solid hsl(223, 20%, 25%); /* Subtle border for the table wrapper */
+        /* No special wrapper styles, direct table styling */
       }
       .report-table-detailed-modern {
         width: 100%;
-        border-collapse: collapse; 
+        border-collapse: collapse; /* Ensures borders are clean */
+        margin-top: 20px; /* Space above the table */
       }
       .report-table-detailed-modern th, 
       .report-table-detailed-modern td {
-        padding: 12px 15px; /* Increased padding */
+        padding: 10px 12px; /* Generous padding */
         text-align: left;
-        font-size: 13px; /* Slightly larger font */
-        border-bottom: 1px solid hsl(223, 20%, 25%); /* Subtle row separator */
+        font-size: 13px;
+        border: 2px solid #ffffff; /* White border for data cells */
       }
       .report-table-detailed-modern thead tr {
-        background-color: hsl(223, 30%, 18%) !important; /* Slightly lighter dark for header */
+        /* Header row has no specific background, inherits white from container */
       }
       .report-table-detailed-modern thead th {
-        color: hsl(215, 25%, 85%) !important; 
-        font-weight: 600; /* Bold */
+        color: #000000 !important; /* Black text for headers */
+        font-weight: bold;
         text-transform: uppercase;
-        letter-spacing: 0.5px; /* Added letter spacing */
+        background-color: #ffffff !important; /* White background for header cells */
+        border-bottom: 2px solid #000000; /* Black bottom border for header cells */
+        border-left: none; /* No left/right borders for header cells themselves if using collapse */
+        border-right: none;
       }
       .report-table-detailed-modern tbody tr {
-        background-color: hsl(222, 47%, 11%) !important; /* Main dark for body rows */
-      }
-      .report-table-detailed-modern tbody tr:hover { /* Wont show in export, but good for preview */
-        background-color: hsl(223, 30%, 15%) !important;
+        background-color: #000000 !important; /* Black background for data rows */
       }
       .report-table-detailed-modern tbody td {
-         color: hsl(215, 25%, 80%) !important; /* Slightly brighter for data */
+         color: #ffffff !important; /* White text for data cells */
+         border: 2px solid #ffffff; /* White border for cells */
       }
+      /* Remove bottom border for the last row's cells to prevent double border with table border if any */
       .report-table-detailed-modern tbody tr:last-child td {
-        border-bottom: none; /* No border for the last row */
+        /* border-bottom: 2px solid #ffffff; */
+      }
+      .report-table-detailed-modern .amount { /* General amount class for alignment if needed */
+        text-align: right;
       }
       .report-table-detailed-modern .amount-expense {
-        color: #FF7A7A !important; /* Softer Red for expense */
-        font-weight: 500;
+        color: #FF4136 !important; /* Bright Red for expense */
+        font-weight: bold;
       }
       .report-table-detailed-modern .amount-income {
-        color: #63E6BE !important; /* Softer Green for income */
-        font-weight: 500;
+        color: #2ECC40 !important; /* Bright Green for income */
+        font-weight: bold;
       }
       .watermark-detailed-modern {
         text-align: center;
@@ -108,17 +112,11 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         padding-top: 20px;
       }
       .watermark-detailed-modern hr.watermark-hr {
-        border: 0;
-        height: 1px;
-        background-color: hsl(223, 20%, 30%);
-        margin-bottom: 15px;
-        width: 30%;
-        margin-left: auto;
-        margin-right: auto;
+        display: none; /* No line above watermark in the target image */
       }
       .watermark-detailed-modern p {
         font-size: 12px;
-        color: hsl(215, 20%, 55%); /* Muted watermark text */
+        color: #888888; /* Light gray watermark text */
       }
     `;
 
@@ -147,15 +145,14 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         margin: 2px 0;
         font-weight: normal;
       }
-       .report-header-detailed-simple hr.title-hr { /* Changed from hr to hr.title-hr */
+       .report-header-detailed-simple hr.title-hr { 
         border: 0;
         height: 1px;
         background-color: #DDDDDD;
         margin-top: 10px;
         margin-bottom: 15px;
       }
-      .report-table-wrapper-simple { /* Added for consistency, though might not be strictly needed for simple */
-         /* No special wrapper styles for simple light, direct table styling */
+      .report-table-wrapper-simple { 
       }
       .report-table-detailed-simple {
         width: 100%;
@@ -184,9 +181,6 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       .report-table-detailed-simple tbody tr:nth-child(even) {
         background-color: #f9f9f9 !important;
       }
-      .report-table-detailed-simple tbody tr:hover {
-        background-color: #eaeaea !important;
-      }
       .report-table-detailed-simple .amount-expense {
         color: #D32F2F !important;
       }
@@ -198,7 +192,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         margin-top: 25px;
         padding-top: 10px;
       }
-      .watermark-detailed-simple hr.watermark-hr { /* Changed from hr to hr.watermark-hr */
+      .watermark-detailed-simple hr.watermark-hr {
         border: 0;
         height: 1px;
         background-color: #EEEEEE;
@@ -207,7 +201,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         margin-left: auto;
         margin-right: auto;
       }
-      .watermark-detailed-simple p { /* Added p tag for watermark text */
+      .watermark-detailed-simple p {
         font-size: 10px;
         color: #aaaaaa;
       }
@@ -223,7 +217,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
     if (!transactions || transactions.length === 0) {
       return (
-        <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? 'hsl(222, 47%, 11%)' : '#ffffff' }}>
+        <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? '#ffffff' : '#ffffff' }}>
           <style jsx global>{stylesToApply}</style>
           <div className={headerClass}>
             <h1>Detailed Transaction Report</h1>
@@ -231,7 +225,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
             <h5>Currency: {currency}</h5>
             <hr className="title-hr"/>
           </div>
-          <p className="py-10 text-center" style={{color: isModern ? 'hsl(215, 20%, 65%)' : '#555555'}}>No transactions to display for the selected criteria.</p>
+          <p className="py-10 text-center" style={{color: isModern ? '#555555' : '#555555'}}>No transactions to display for the selected criteria.</p>
           <div className={watermarkClass}>
             <hr className="watermark-hr"/>
             <p>Expense tracker by Hamza Munir</p>
@@ -241,7 +235,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     }
 
     return (
-      <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? 'hsl(222, 47%, 11%)' : '#ffffff' }}>
+      <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? '#ffffff' : '#ffffff' }}>
         <style jsx global>{`
           @media print {
             body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -262,7 +256,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
                 <th>Description</th>
                 <th>Category</th>
                 <th>Type</th>
-                <th>Amount</th>
+                <th style={{textAlign: 'right'}}>Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -272,8 +266,8 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
                   <td>{t.description}</td>
                   <td>{t.categoryId}</td>
                   <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
-                  <td className={t.type === 'expense' ? 'amount-expense' : 'amount-income'}>
-                    {formatCurrency(t.amount, currency)}
+                  <td className={`${t.type === 'expense' ? 'amount-expense' : 'amount-income'} amount`}>
+                    {currency} {formatCurrency(t.amount, currency).replace(currency, '').trim()} {/* Avoid double currency symbol */}
                   </td>
                 </tr>
               ))}
@@ -291,4 +285,3 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
 DetailedTransactionsReport.displayName = 'DetailedTransactionsReport';
 export default DetailedTransactionsReport;
-

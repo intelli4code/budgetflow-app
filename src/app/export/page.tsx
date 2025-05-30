@@ -91,7 +91,7 @@ export default function ExportPage() {
 
   const transactionsForReport = React.useMemo(() => {
     if (!transactionsData) return [];
-    let filtered = transactionsData;
+    let filtered = [...transactionsData]; // Create a new array to avoid mutating the original
 
     if (dateRange && dateRange.from && dateRange.to) {
       filtered = filtered.filter(t => {
@@ -111,6 +111,8 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
+    // Sort by date, newest first if it's for display, oldest first for reports generally.
+    // For reports, chronological (oldest first) is often preferred.
     return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
@@ -136,7 +138,7 @@ export default function ExportPage() {
 
     setIsGenerating(true);
     const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions Report';
-    const styleName = exportStyle === 'modern' ? 'Modern Dark' : 'Simple Light';
+    const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light'; // Adjusted "Modern Dark" to just "Modern"
     const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
     
     toast({
@@ -163,7 +165,8 @@ export default function ExportPage() {
         const canvas = await html2canvas(reportCaptureRef.current, {
             scale: 2, 
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' && reportType === 'transactions' ? '#1A202C' : (exportStyle === 'modern' && reportType === 'summary' ? '#1A202C' : '#ffffff'),
+            // Set background based on style, default to white if not modern dark.
+            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff',
             windowWidth: reportCaptureRef.current.scrollWidth, 
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
@@ -301,7 +304,7 @@ export default function ExportPage() {
                   <SelectValue placeholder="Select style" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="modern">Default Modern Dark</SelectItem>
+                  <SelectItem value="modern">Default Modern</SelectItem>
                   <SelectItem value="simpleLight">Simple Light</SelectItem>
                 </SelectContent>
               </Select>
@@ -378,3 +381,4 @@ export default function ExportPage() {
     </div>
   );
 }
+
