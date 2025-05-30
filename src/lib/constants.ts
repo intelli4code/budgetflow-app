@@ -1,6 +1,6 @@
 
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download } from 'lucide-react';
+import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download, Sparkles } from 'lucide-react'; // Added Sparkles
 
 export interface NavItem {
   label: string;
@@ -14,12 +14,11 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Budgets', href: '/budgets', icon: Target },
   { label: 'Analysis', href: '/analysis', icon: BarChart3 },
   { label: 'Export', href: '/export', icon: Download },
+  { label: 'AI Insights', href: '/ai-insights', icon: Sparkles }, // Added AI Insights
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
 export const APP_NAME = 'BudgetFlow';
-
-// Removed MAX_FILE_SIZE_MB, MAX_FILE_SIZE_BYTES, MAX_PROFILE_PIC_SIZE_MB, MAX_PROFILE_PIC_SIZE_BYTES
 
 export const SUPPORTED_CURRENCIES = [
   { code: 'USD', name: 'US Dollar', symbol: '$' },
