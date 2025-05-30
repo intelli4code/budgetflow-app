@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, FileText, Image as ImageIcon, BarChart2, FileSpreadsheet, Info, ScrollText } from 'lucide-react'; // Added FileSpreadsheet, Info, ScrollText
+import { AlertTriangle, Loader2, FileText, BarChart2, FileSpreadsheet, Info, ScrollText } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
@@ -20,7 +20,7 @@ import DetailedTransactionsReport, { type ExportStyleTemplate } from '@/componen
 import ReportPreviewCard from '@/components/export/ReportPreviewCard';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { format, parseISO, isValid } from 'date-fns';
+import { format, parseISO, isValid, startOfMonth, endOfMonth } from 'date-fns'; // Added startOfMonth, endOfMonth
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
@@ -28,6 +28,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
   const [startDate, setStartDate] = React.useState<Date | undefined>(date?.from);
   const [endDate, setEndDate] = React.useState<Date | undefined>(date?.to);
+
+  React.useEffect(() => {
+    setStartDate(date?.from);
+    setEndDate(date?.to);
+  }, [date]);
 
   const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newStartDateString = e.target.value;
@@ -73,7 +78,13 @@ export default function ExportPage() {
   const { toast } = useToast();
   const [reportType, setReportType] = React.useState<ExportReportType>('summary');
   const [fileFormat, setFileFormat] = React.useState<'pdf' | 'png'>('pdf');
-  const [dateRange, setDateRange] = React.useState<DateRange | undefined>(undefined);
+  const [dateRange, setDateRange] = React.useState<DateRange | undefined>(() => {
+    const now = new Date();
+    return {
+      from: startOfMonth(now),
+      to: endOfMonth(now),
+    };
+  });
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [transactionFilter, setTransactionFilter] = React.useState<TransactionFilterType>('all');
   const [exportStyle, setExportStyle] = React.useState<ExportStyleTemplate>('modern');
@@ -130,14 +141,14 @@ export default function ExportPage() {
       toast({ title: "Validation Error", description: "Start date cannot be after end date.", variant: "destructive" });
       return;
     }
-     if (transactionsForReport.length === 0) {
+     if (transactionsForReport.length === 0 && reportType !== 'summary') { // Allow summary for zero transactions
       toast({ title: "No Data", description: "No transactions match your criteria for the selected period.", variant: "default" });
       return;
     }
 
     setIsGenerating(true);
     const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions';
-    const styleName = exportStyle === 'modern' ? 'Modern (Card Style)' : 'Simple Light';
+    const styleName = exportStyle === 'modern' ? 'Default Modern (Card Style)' : 'Simple Light';
     const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
 
     toast({
@@ -162,19 +173,27 @@ export default function ExportPage() {
     // Ensure content is rendered for capture, wait for styles to apply
     await new Promise(resolve => setTimeout(resolve, 500));
 
+    let canvasBackgroundColor = '#ffffff';
+    if (exportStyle === 'modern' && reportType === 'transactions') {
+      canvasBackgroundColor = '#ffffff'; // modern detailed is white background
+    } else if (exportStyle === 'modern' && reportType === 'summary') {
+      canvasBackgroundColor = 'hsl(var(--card))'; // modern summary is card background
+    }
+
+
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 2, 
+            scale: 2,
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' ? 'hsl(var(--card))' : '#ffffff',
+            backgroundColor: canvasBackgroundColor,
             windowWidth: reportCaptureRef.current.scrollWidth,
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
-            scrollY: -window.scrollY, 
+            scrollY: -window.scrollY,
             scrollX: 0,
             allowTaint: true,
         });
-        const imgData = canvas.toDataURL('image/png', 0.95); 
+        const imgData = canvas.toDataURL('image/png', 0.95);
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -184,9 +203,9 @@ export default function ExportPage() {
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PNG) downloaded. Style: ${styleName}.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
-                orientation: canvas.width > canvas.height ? 'l' : 'p', 
+                orientation: canvas.width > canvas.height ? 'l' : 'p',
                 unit: 'px',
-                format: [canvas.width, canvas.height], 
+                format: [canvas.width, canvas.height],
                 compress: true,
             });
             pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST');
@@ -239,15 +258,14 @@ export default function ExportPage() {
 
       {/* Hidden div for capturing report content */}
       <div ref={reportCaptureRef} className="absolute -left-[9999px] top-auto w-auto h-auto" aria-hidden="true">
-        {reportType === 'summary' && (
+        {reportType === 'summary' ? (
             <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
-        )}
-        {reportType === 'transactions' && (
+        ) : (
             <DetailedTransactionsReport transactions={transactionsForReport} currency={currency} dateRange={dateRange} styleTemplate={exportStyle} />
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-1 gap-8"> {/* Options card takes full width */}
+      <div className="grid grid-cols-1 md:grid-cols-1 gap-8">
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>Export Options</CardTitle>
@@ -358,5 +376,3 @@ export default function ExportPage() {
     </div>
   );
 }
-
-    
