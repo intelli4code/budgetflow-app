@@ -16,12 +16,11 @@ import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import DetailedTransactionsReport from '@/components/export/DetailedTransactionsReport';
-import ReportPreviewCard from '@/components/export/ReportPreviewCard';
+import ReportPreviewCard from '@/components/export/ReportPreviewCard'; // Summary report component
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format, parseISO, isValid, startOfMonth, endOfMonth } from 'date-fns';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-// ScrollArea removed as preview is removed
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
@@ -35,14 +34,14 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
 
   const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newStartDateString = e.target.value;
-    const newStartDate = newStartDateString ? new Date(newStartDateString + "T00:00:00") : undefined;
+    const newStartDate = newStartDateString ? new Date(newStartDateString + "T00:00:00") : undefined; // Ensure start of day
     setStartDate(newStartDate);
     onDateChange({ from: newStartDate, to: endDate });
   };
 
   const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newEndDateString = e.target.value;
-    const newEndDate = newEndDateString ? new Date(newEndDateString + "T23:59:59") : undefined;
+    const newEndDate = newEndDateString ? new Date(newEndDateString + "T23:59:59") : undefined; // Ensure end of day
     setEndDate(newEndDate);
     onDateChange({ from: startDate, to: newEndDate });
   };
@@ -75,7 +74,7 @@ export type TransactionFilterType = 'all' | 'income' | 'expense';
 export default function ExportPage() {
   const { user, loading: authLoading, currency } = useAuth();
   const { toast } = useToast();
-  const [reportType, setReportType] = React.useState<ExportReportType>('transactions');
+  const [reportType, setReportType] = React.useState<ExportReportType>('summary');
   const [fileFormat, setFileFormat] = React.useState<'pdf' | 'png'>('pdf');
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>(() => {
     const now = new Date();
@@ -121,7 +120,8 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    return filtered.sort((a, b) => parseISO(b.date).getTime() - parseISO(a.date).getTime()); // Sort descending for report
+    // Sort by date ascending for report consistency
+    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
@@ -138,13 +138,13 @@ export default function ExportPage() {
       toast({ title: "Validation Error", description: "Start date cannot be after end date.", variant: "destructive" });
       return;
     }
-     if (transactionsForReport.length === 0 && reportType === 'transactions') {
+     if (transactionsForReport.length === 0 && (reportType === 'transactions' || reportType === 'summary')) {
       toast({ title: "No Data", description: "No transactions match your criteria for the selected period.", variant: "default" });
       return;
     }
 
     setIsGenerating(true);
-    const reportTypeNameTitle = reportType === 'summary' ? 'Financial Summary' : 
+    let reportTypeNameTitle = reportType === 'summary' ? 'Financial Summary' : 
       `${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)} Transaction Report`;
     
     toast({
@@ -164,28 +164,25 @@ export default function ExportPage() {
         return;
     }
     
-    await new Promise(resolve => setTimeout(resolve, 1500)); // Ensure content is rendered
+    await new Promise(resolve => setTimeout(resolve, 1500));
 
-    let canvasBackgroundColor = 'hsl(var(--card))'; // Default for summary
-    if (reportType === 'transactions') {
-      canvasBackgroundColor = '#f3f4f6'; // Background for the "page" of the detailed report, as per HTML example
-    }
+    let canvasBackgroundColor = '#f3f4f6'; // Default for both now, as per new design.
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 2, // Higher scale for better quality
-            useCORS: true, // Important for external fonts like Google Fonts
+            scale: 2, 
+            useCORS: true, 
             backgroundColor: canvasBackgroundColor,
-            width: reportCaptureRef.current.scrollWidth, // Capture full width
-            height: reportCaptureRef.current.scrollHeight, // Capture full scrollable height
+            width: reportCaptureRef.current.scrollWidth, 
+            height: reportCaptureRef.current.scrollHeight, 
             windowWidth: reportCaptureRef.current.scrollWidth,
             windowHeight: reportCaptureRef.current.scrollHeight,
             scrollX: 0,
-            scrollY: 0, // Capture from the top of the element
+            scrollY: 0, 
             allowTaint: true,
-            logging: false, // Disable html2canvas logging for cleaner console
+            logging: false,
         });
-        const imgData = canvas.toDataURL('image/png', 1.0); // Max quality PNG
+        const imgData = canvas.toDataURL('image/png', 1.0); 
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -250,7 +247,6 @@ export default function ExportPage() {
 
       {/* Hidden div for capturing report content */}
       <div ref={reportCaptureRef} className="absolute -left-[9999px] top-auto w-auto h-auto p-0 m-0" aria-hidden="true">
-        {/* This div will contain the report component to be captured by html2canvas */}
         {reportType === 'summary' ? (
             <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
         ) : (
@@ -263,7 +259,7 @@ export default function ExportPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-1 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-1 gap-8"> {/* Changed to single column for options card */}
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>Export Options</CardTitle>
@@ -361,4 +357,6 @@ export default function ExportPage() {
     </div>
   );
 }
+    
+
     
