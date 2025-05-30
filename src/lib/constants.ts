@@ -19,12 +19,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 export const APP_NAME = 'BudgetFlow';
 
-export const MAX_FILE_SIZE_MB = 10; // For receipts/general uploads
-export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
-
-export const MAX_PROFILE_PIC_SIZE_MB = 1; // Specific for profile pictures
-export const MAX_PROFILE_PIC_SIZE_BYTES = MAX_PROFILE_PIC_SIZE_MB * 1024 * 1024;
-
+// Removed MAX_FILE_SIZE_MB, MAX_FILE_SIZE_BYTES, MAX_PROFILE_PIC_SIZE_MB, MAX_PROFILE_PIC_SIZE_BYTES
 
 export const SUPPORTED_CURRENCIES = [
   { code: 'USD', name: 'US Dollar', symbol: '$' },

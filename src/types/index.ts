@@ -10,7 +10,7 @@ export interface Transaction {
   description: string;
   type: TransactionType;
   paymentMethod?: string;
-  photoUrl?: string | null; // URL of the uploaded receipt image or null
+  // photoUrl?: string | null; // Removed
   location?: string;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
@@ -90,4 +90,3 @@ export interface UserSettings {
   updatedAt?: string; // ISO string for when settings were last updated
   // other settings can be added here
 }
-

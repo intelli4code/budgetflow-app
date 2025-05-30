@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign, Image as ImageIcon } from "lucide-react";
+import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign } from "lucide-react"; // Removed ImageIcon
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -19,11 +19,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import type { UserSettings, NotificationSettings, Category, NewCategoryData, TransactionType } from '@/types';
-import { SUPPORTED_CURRENCIES, MAX_PROFILE_PIC_SIZE_MB, MAX_PROFILE_PIC_SIZE_BYTES } from '@/lib/constants'; // Import MAX_PROFILE_PIC_SIZE_BYTES
+import { SUPPORTED_CURRENCIES } from '@/lib/constants'; // Removed MAX_PROFILE_PIC_SIZE_MB, MAX_PROFILE_PIC_SIZE_BYTES
 import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory, updateUserCurrencySetting } from '@/lib/firebase/firestore';
-import { uploadProfilePicture, deleteProfilePicture } from '@/lib/firebase/storage';
+// Removed import { uploadProfilePicture, deleteProfilePicture } from '@/lib/firebase/storage';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-// import NextImage from 'next/image'; // Not directly used for profile pic display, Avatar handles it
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 
@@ -65,7 +64,7 @@ const SettingsNavLink: React.FC<NavLinkProps> = ({ href, icon: Icon, label, onCl
 
 export default function SettingsPage() {
   const { toast } = useToast();
-  const { user, updateUserProfileName, updateUserProfilePhotoURL, loading: authLoading, userSettings, currency: currentGlobalCurrency, refreshUserSettings } = useAuth();
+  const { user, updateUserProfileName, loading: authLoading, userSettings, currency: currentGlobalCurrency, refreshUserSettings } = useAuth();
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
 
@@ -78,15 +77,16 @@ export default function SettingsPage() {
   const [dailySummary, setDailySummary] = React.useState(true);
   const [selectedCurrency, setSelectedCurrency] = React.useState(currentGlobalCurrency);
 
-  const [selectedProfilePicFile, setSelectedProfilePicFile] = React.useState<File | null>(null);
-  const [profilePicPreview, setProfilePicPreview] = React.useState<string | null>(user?.photoURL || null);
-  const profilePicInputRef = React.useRef<HTMLInputElement>(null);
+  // Removed profile picture related state and refs
+  // const [selectedProfilePicFile, setSelectedProfilePicFile] = React.useState<File | null>(null);
+  // const [profilePicPreview, setProfilePicPreview] = React.useState<string | null>(user?.photoURL || null);
+  // const profilePicInputRef = React.useRef<HTMLInputElement>(null);
 
 
   React.useEffect(() => {
     if (user?.displayName) setProfileName(user.displayName);
-    if (user?.photoURL !== undefined) setProfilePicPreview(user.photoURL); // Handle null explicitly
-  }, [user?.displayName, user?.photoURL]);
+    // if (user?.photoURL !== undefined) setProfilePicPreview(user.photoURL); // Removed
+  }, [user?.displayName]); // Removed user?.photoURL dependency
 
   React.useEffect(() => {
     if (userSettings) {
@@ -99,8 +99,6 @@ export default function SettingsPage() {
           setSelectedCurrency(userSettings.currency);
       }
     } else if (user && !authLoading) {
-        // Initial load if user is present but settings haven't been fetched by context yet
-        // This helps sync local component state with context if context loads settings later
         refreshUserSettings();
     }
   }, [userSettings, user, authLoading, refreshUserSettings]);
@@ -129,32 +127,7 @@ export default function SettingsPage() {
     },
   });
 
-  const profilePictureMutation = useMutation({
-    mutationFn: async (file: File | null) => {
-      if (!user?.uid) throw new Error("User not authenticated.");
-      if (file) {
-        const newPhotoURL = await uploadProfilePicture(user.uid, file);
-        await updateUserProfilePhotoURL(newPhotoURL); // This updates Auth and local context
-        return newPhotoURL;
-      } else { // Removing profile picture
-        const oldPhotoURL = user.photoURL;
-        await updateUserProfilePhotoURL(null); // Set to null in Auth
-        if (oldPhotoURL) {
-           // Deletion from storage is handled within updateUserProfilePhotoURL in AuthContext
-        }
-        return null;
-      }
-    },
-    onSuccess: (newPhotoURL) => {
-      toast({ title: "Profile Picture Updated", description: newPhotoURL ? "Your new profile picture is saved." : "Profile picture removed."});
-      setSelectedProfilePicFile(null); 
-      if (profilePicInputRef.current) profilePicInputRef.current.value = ""; // Clear file input
-      // setProfilePicPreview is handled by useEffect on user.photoURL
-    },
-    onError: (error: Error) => {
-      toast({ title: "Profile Picture Error", description: error.message || "Could not update profile picture.", variant: "destructive" });
-    }
-  });
+  // profilePictureMutation removed
 
   const notificationMutation = useMutation({
     mutationFn: async (newSettings: NotificationSettings) => {
@@ -163,8 +136,8 @@ export default function SettingsPage() {
     },
     onSuccess: async () => {
       toast({ title: "Preferences Saved", description: "Notification preferences have been updated." });
-      await refreshUserSettings(); // Refresh context to get latest settings
-      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] }); // Invalidate TanStack Query cache if used elsewhere
+      await refreshUserSettings();
+      queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
     },
     onError: (error: Error) => {
       toast({ title: "Error Saving Preferences", description: error.message || "Could not save notification preferences.", variant: "destructive" });
@@ -178,7 +151,7 @@ export default function SettingsPage() {
     },
     onSuccess: async (_, newCurrency) => {
       toast({ title: "Currency Saved", description: `Currency preference updated to ${newCurrency}.` });
-      await refreshUserSettings(); // Refresh context
+      await refreshUserSettings();
       queryClient.invalidateQueries({ queryKey: ['userSettings', user?.uid] });
     },
     onError: (error: Error) => {
@@ -195,7 +168,6 @@ export default function SettingsPage() {
       toast({ title: "Category Added", description: "New category successfully created." });
       queryClient.invalidateQueries({ queryKey: ['userCategories', user?.uid] });
       setNewCategoryName('');
-      // setNewCategoryType('expense'); // Optionally reset type
     },
     onError: (error: Error) => {
       toast({ title: "Error Adding Category", description: error.message || "Could not add category.", variant: "destructive" });
@@ -229,39 +201,7 @@ export default function SettingsPage() {
     }
   };
 
-  const handleProfilePicFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      if (file.size > MAX_PROFILE_PIC_SIZE_BYTES) { // Use imported constant
-        toast({ title: "Image Too Large", description: `Max ${MAX_PROFILE_PIC_SIZE_MB}MB allowed.`, variant: "destructive" });
-        if (profilePicInputRef.current) profilePicInputRef.current.value = ""; // Clear file input
-        return;
-      }
-      if (!file.type.startsWith('image/')) {
-        toast({ title: "Invalid File Type", description: `Please select an image.`, variant: "destructive" });
-        if (profilePicInputRef.current) profilePicInputRef.current.value = ""; // Clear file input
-        return;
-      }
-      setSelectedProfilePicFile(file);
-      setProfilePicPreview(URL.createObjectURL(file));
-    }
-  };
-
-  const handleSaveProfilePicture = () => {
-    if (selectedProfilePicFile) {
-      profilePictureMutation.mutate(selectedProfilePicFile);
-    } else {
-      toast({ title: "No Image Selected", description: "Please select an image file first.", variant: "default" });
-    }
-  };
-  
-  const handleRemoveProfilePicture = () => {
-      profilePictureMutation.mutate(null); 
-      setProfilePicPreview(null); 
-      setSelectedProfilePicFile(null);
-      if (profilePicInputRef.current) profilePicInputRef.current.value = "";
-  };
-
+  // handleProfilePicFileChange, handleSaveProfilePicture, handleRemoveProfilePicture removed
 
   const handleSaveNotificationPreferences = () => {
     const newSettings: NotificationSettings = { budgetAlerts, billReminders, dailySummary };
@@ -378,7 +318,7 @@ export default function SettingsPage() {
           <Card id="profile" className="shadow-lg scroll-mt-20">
             <CardHeader>
               <CardTitle className="flex items-center"><UserCircle className="mr-2 h-5 w-5 text-primary" />Profile Settings</CardTitle>
-              <CardDescription>Update your personal information and profile picture.</CardDescription>
+              <CardDescription>Update your personal information.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <form onSubmit={handleSaveProfileName} className="space-y-4">
@@ -400,46 +340,7 @@ export default function SettingsPage() {
                   Save Name
                 </Button>
               </form>
-              <Separator />
-              <div className="space-y-2">
-                <Label>Profile Picture</Label>
-                <div className="flex items-center gap-4">
-                  <Avatar className="h-20 w-20">
-                    <AvatarImage src={profilePicPreview || undefined} alt={user?.displayName || 'User'} data-ai-hint="user avatar" />
-                    <AvatarFallback><UserCircle className="h-10 w-10" /></AvatarFallback>
-                  </Avatar>
-                  <Input 
-                    id="profilePic" 
-                    type="file" 
-                    accept="image/*" 
-                    onChange={handleProfilePicFileChange} 
-                    className="flex-grow"
-                    ref={profilePicInputRef}
-                    disabled={profilePictureMutation.isPending}
-                  />
-                </div>
-                <div className="flex gap-2 mt-2 flex-wrap">
-                    <Button 
-                        onClick={handleSaveProfilePicture} 
-                        disabled={!selectedProfilePicFile || profilePictureMutation.isPending}
-                        className="w-full sm:w-auto flex-grow sm:flex-grow-0"
-                    >
-                        {profilePictureMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImageIcon className="mr-2 h-4 w-4" />}
-                        {user?.photoURL ? "Change Picture" : "Upload Picture"}
-                    </Button>
-                    {user?.photoURL && (
-                        <Button 
-                            variant="outline"
-                            onClick={handleRemoveProfilePicture} 
-                            disabled={profilePictureMutation.isPending}
-                            className="w-full sm:w-auto flex-grow sm:flex-grow-0"
-                        >
-                            <Trash2 className="mr-2 h-4 w-4" /> Remove Picture
-                        </Button>
-                    )}
-                </div>
-                <p className="text-xs text-muted-foreground">Max file size: {MAX_PROFILE_PIC_SIZE_MB}MB. Recommended: square image.</p>
-              </div>
+              {/* Profile Picture section removed */}
             </CardContent>
           </Card>
 

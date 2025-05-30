@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import type { UserSettings } from '@/types';
 import { getUserSettings } from '@/lib/firebase/firestore';
-import { deleteProfilePicture as deleteOldProfilePicStorage } from '@/lib/firebase/storage'; // Renamed for clarity
+// Removed import { deleteProfilePicture as deleteOldProfilePicStorage } from '@/lib/firebase/storage';
 
 interface AuthContextType {
   user: User | null;
@@ -30,7 +30,7 @@ interface AuthContextType {
   signupWithEmail: (email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUserProfileName: (newName: string) => Promise<void>;
-  updateUserProfilePhotoURL: (newPhotoURL: string | null) => Promise<void>; // New method
+  // updateUserProfilePhotoURL: (newPhotoURL: string | null) => Promise<void>; // Removed
   refreshUserSettings: () => Promise<void>;
 }
 
@@ -187,33 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const updateUserProfilePhotoURL = async (newPhotoURL: string | null) => {
-    if (!auth.currentUser) {
-      toast({ title: "Error", description: "You must be logged in to update your profile picture.", variant: "destructive" });
-      throw new Error("User not authenticated for profile picture update.");
-    }
-    // setLoading(true);
-    try {
-      const oldPhotoURL = auth.currentUser.photoURL;
-      await updateProfile(auth.currentUser, { photoURL: newPhotoURL });
-      
-      // Create a new user object for local state update
-      const updatedUser = Object.assign({}, auth.currentUser, { photoURL: newPhotoURL });
-      setUser(updatedUser as User);
-      
-      // If there was an old photo URL and it's different from the new one, delete the old one from storage
-      if (oldPhotoURL && oldPhotoURL !== newPhotoURL) {
-        // Assuming deleteOldProfilePicStorage takes userId and the old URL
-        await deleteOldProfilePicStorage(auth.currentUser.uid, oldPhotoURL);
-      }
-      toast({ title: "Profile Picture Updated", description: "Your profile picture has been updated." });
-    } catch (error) {
-      handleAuthError(error as AuthError, "updating profile picture");
-      throw error; // Re-throw to be caught by useMutation's onError
-    } finally {
-      // setLoading(false);
-    }
-  };
+  // updateUserProfilePhotoURL function removed
   
   const refreshUserSettings = React.useCallback(async () => {
     if (auth.currentUser) {
@@ -232,7 +206,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signupWithEmail, 
     logout, 
     updateUserProfileName, 
-    updateUserProfilePhotoURL, // Add new method
+    // updateUserProfilePhotoURL, // Removed
     refreshUserSettings 
   };
 

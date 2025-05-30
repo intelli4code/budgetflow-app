@@ -19,7 +19,7 @@ import {
   getDoc,
   setDoc,
 } from 'firebase/firestore';
-import { deleteReceiptImage } from './storage';
+// Removed import { deleteReceiptImage } from './storage';
 import type { DocumentSnapshot } from 'firebase/firestore';
 
 // Helper to safely convert Firestore data to ISO string
@@ -87,7 +87,7 @@ const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> 
     description: data.description,
     type: data.type,
     paymentMethod: data.paymentMethod,
-    photoUrl: data.photoUrl,
+    // photoUrl: data.photoUrl, // Removed
     location: data.location,
     createdAt: safeToISOString(data.createdAt, 'createdAt', snapshot.id),
     updatedAt: safeToISOString(data.updatedAt, 'updatedAt', snapshot.id),
@@ -100,8 +100,10 @@ export async function addTransaction(userId: string, transactionData: Omit<Fires
   try {
     const dateString = typeof transactionData.date === 'string' ? transactionData.date : new Date(transactionData.date).toISOString();
 
+    const { ...restOfData } = transactionData; // photoUrl no longer part of FirestoreTransactionData
+
     const dataToSave = {
-        ...transactionData,
+        ...restOfData,
         date: Timestamp.fromDate(new Date(dateString)),
         userId,
         createdAt: serverTimestamp(),
@@ -150,26 +152,20 @@ export async function getTransactionById(userId: string, transactionId: string):
   }
 }
 
-export async function updateTransaction(userId: string, transactionId: string, transactionData: Partial<Omit<FirestoreTransactionData, 'userId' | 'createdAt'>>, oldPhotoUrl?: string | null): Promise<void> {
+export async function updateTransaction(userId: string, transactionId: string, transactionData: Partial<Omit<FirestoreTransactionData, 'userId' | 'createdAt'>>): Promise<void> {
   if (!userId || !transactionId) throw new Error('User ID and Transaction ID are required to update a transaction.');
   try {
     const docRef = doc(db, 'users', userId, 'transactions', transactionId);
 
-    const updateData: any = { ...transactionData, updatedAt: serverTimestamp() };
+    const { ...restOfData } = transactionData; // photoUrl no longer part of FirestoreTransactionData
+
+    const updateData: any = { ...restOfData, updatedAt: serverTimestamp() };
     if (transactionData.date && typeof transactionData.date === 'string') {
         updateData.date = Timestamp.fromDate(new Date(transactionData.date));
     }
 
-    if (transactionData.hasOwnProperty('photoUrl')) {
-      if (oldPhotoUrl && transactionData.photoUrl !== oldPhotoUrl) {
-        await deleteReceiptImage(oldPhotoUrl);
-      }
-      if (!transactionData.photoUrl && oldPhotoUrl) {
-         await deleteReceiptImage(oldPhotoUrl);
-      }
-       updateData.photoUrl = transactionData.photoUrl || null;
-    }
-
+    // Removed photoUrl handling
+    
     await updateDoc(docRef, updateData);
   } catch (error) {
     console.error("[Firestore] Error updating transaction: ", error);
@@ -180,14 +176,12 @@ export async function updateTransaction(userId: string, transactionId: string, t
 export async function deleteTransaction(userId: string, transactionId: string): Promise<void> {
   if (!userId || !transactionId) throw new Error('User ID and Transaction ID are required to delete a transaction.');
   try {
-    const transactionToDelete = await getTransactionById(userId, transactionId);
+    // const transactionToDelete = await getTransactionById(userId, transactionId); // Not needed if photoUrl is removed
 
     const docRef = doc(db, 'users', userId, 'transactions', transactionId);
     await deleteDoc(docRef);
 
-    if (transactionToDelete?.photoUrl) {
-      await deleteReceiptImage(transactionToDelete.photoUrl);
-    }
+    // Removed photoUrl deletion logic
   } catch (error)
 {
     console.error("[Firestore] Error deleting transaction: ", error);
@@ -417,4 +411,3 @@ export async function updateUserCurrencySetting(userId: string, currency: string
     throw error;
   }
 }
-    
