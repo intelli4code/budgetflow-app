@@ -29,7 +29,6 @@ const ChatOutputSchema = z.object({
 export type ChatOutput = z.infer<typeof ChatOutputSchema>;
 
 // Tool Definition
-// Updated schema to match the FinancialInsightsOutputSchema from get-financial-insights-flow.ts
 const FinancialInsightsOutputSchemaFromTool = z.object({
   spendingSummary: z.string().describe("A brief summary of key spending patterns observed from the transactions."),
   budgetInsights: z.array(z.object({
@@ -37,7 +36,7 @@ const FinancialInsightsOutputSchemaFromTool = z.object({
     budgetName: z.string().describe("Name of the budget."),
     insight: z.string().describe("A specific insight or tip related to this budget (e.g., nearing limit, underspent).")
   })).describe("Actionable insights and tips for each relevant budget."),
-  goalInsights: z.array(z.object({ // Added goalInsights
+  goalInsights: z.array(z.object({
     goalId: z.string().describe("ID of the goal this insight refers to."),
     goalName: z.string().describe("Name of the goal."),
     insight: z.string().describe("A specific insight or tip related to this goal (e.g., on track, nearing target date, advice on how to reach).")
@@ -92,20 +91,21 @@ const getFinancialSummaryTool = ai.defineTool(
         categoryId: t.categoryId,
         description: t.description,
         type: t.type,
+        // Do not include linkedGoalId here unless the insights flow is specifically designed for it
       }));
 
-      const preparedAIGoals = goals.map(g => ({ // Prepare goals for AI
+      const preparedAIGoals = goals.map(g => ({
         id: g.id,
         name: g.name,
         targetAmount: g.targetAmount,
         currentAmount: g.currentAmount,
-        targetDate: g.targetDate, // Already string | null
+        targetDate: g.targetDate,
       }));
 
       const insightsInput: FinancialInsightsInput = {
         transactions: preparedAITransactions,
         budgets: preparedBudgets,
-        goals: preparedAIGoals, // Pass prepared goals
+        goals: preparedAIGoals,
         currency: currency,
         currentDate: currentDate,
       };
@@ -119,7 +119,7 @@ const getFinancialSummaryTool = ai.defineTool(
       return {
         spendingSummary: "I couldn't fetch the financial summary due to an internal error. Please try again later.",
         budgetInsights: [],
-        goalInsights: [], // Ensure goalInsights is present in error case
+        goalInsights: [],
         generalTips: ["There was an issue generating tips."],
       };
     }
@@ -136,24 +136,27 @@ const chatPrompt = ai.definePrompt({
   name: 'aiChatBotPrompt',
   tools: [getFinancialSummaryTool],
   input: { schema: ChatInputSchema },
-  output: { schema: ChatOutputSchema },
+  output: { schema: ChatOutputSchema }, // Important: LLM will try to conform to this
   prompt: `You are a friendly and helpful AI assistant for BudgetFlow, a personal finance app.
 User's message: {{{userInput}}}
 User's ID: {{{userId}}}
 Current Currency: {{{currency}}}
 Current Date: {{{currentDate}}}
 
+Your response MUST be a JSON object with a single key "aiResponse", and the value should be your textual message to the user.
+
 Briefly acknowledge the user's message.
 
-If the user asks for a summary of their finances, their spending habits, budget status, goal status, financial health, or any financial tips, use the 'getFinancialSummaryTool' to provide this information. When calling the tool, you MUST provide the 'userId', 'currency', and 'currentDate' from the values provided above. After the tool provides the information, present it clearly to the user. Incorporate insights about budgets and goals naturally into your summary.
+If the user asks for a summary of their finances, their spending habits, budget status, goal status, financial health, or any financial tips, use the 'getFinancialSummaryTool' to provide this information. When calling the tool, you MUST provide the 'userId', 'currency', and 'currentDate' from the values provided above. After the tool provides the information, present it clearly to the user in your 'aiResponse'. Incorporate insights about budgets and goals naturally into your summary.
 
-If the user asks "What can you do?", tell them you are still learning but can chat with them and provide a summary of their financial insights (including goals) if they ask.
-If the user asks about "Hamza Munir", tell them he is the talented developer of this app.
+If the user asks "What can you do?", your 'aiResponse' should state that you are still learning but can chat with them and provide a summary of their financial insights (including goals) if they ask.
+If the user asks about "Hamza Munir", your 'aiResponse' should state that he is the talented developer of this app.
 
 For any other queries, you are a simple bot. You cannot perform actions like adding transactions or checking budgets/goals directly (unless it's through the financial summary tool).
 
-Keep your responses concise and friendly.
-If a tool call results in an error message within the summary (e.g., "I couldn't fetch..."), relay that information politely to the user.
+Keep your 'aiResponse' concise and friendly.
+If a tool call results in an error message within the summary (e.g., "I couldn't fetch..."), relay that information politely to the user in your 'aiResponse'.
+Ensure your final output strictly adheres to the JSON format: {"aiResponse": "Your textual response here"}.
 `,
 });
 
@@ -163,13 +166,29 @@ const aiChatFlow = ai.defineFlow(
     inputSchema: ChatInputSchema,
     outputSchema: ChatOutputSchema,
   },
-  async (input) => {
-    const { output } = await chatPrompt(input);
-    
-    if (!output || !output.aiResponse) {
-      console.warn("[aiChatFlow] AI did not return a structured response or aiResponse field is missing. Output:", output);
-      return { aiResponse: "I'm sorry, I couldn't process that. Can you try rephrasing?" };
+  async (input): Promise<ChatOutput> => {
+    try {
+      const { output } = await chatPrompt(input);
+      
+      if (!output || typeof output.aiResponse !== 'string') {
+        console.warn("[aiChatFlow] AI did not return a valid structured response. Raw output from prompt:", output);
+        // Attempt to gracefully handle if 'output' itself is the string response from a non-conformant LLM
+        if (typeof output === 'string') {
+          return { aiResponse: output };
+        }
+        // Or if it's an object that looks like { text: "..." }
+        if (output && typeof (output as any).text === 'string') {
+           return { aiResponse: (output as any).text };
+        }
+        return { aiResponse: "I'm sorry, I couldn't process that. Can you try rephrasing?" };
+      }
+      return output; // output is valid ChatOutput
+    } catch (error) {
+      console.error("[aiChatFlow] Error during chatPrompt execution or processing:", error);
+      // You could inspect 'error' for specific types if needed, e.g. DotpromptSchemaValidationFailError
+      // For now, return a generic user-friendly message.
+      return { aiResponse: "I encountered an issue processing your request. Please try again later." };
     }
-    return output;
   }
 );
+
