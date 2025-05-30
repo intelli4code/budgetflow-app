@@ -32,6 +32,7 @@ const socialLinks: SocialLink[] = [
 
 const WHATSAPP_NUMBER = "+923057468644";
 const WHATSAPP_MESSAGE = "Hello Hamza, I'd like to connect regarding the BudgetFlow app.";
+const DEVELOPER_EMAIL = "infoatahamza@gmail.com";
 
 export default function ContactDeveloperPage() {
   const whatsappLink = `https://wa.me/${WHATSAPP_NUMBER.replace(/\+/g, '')}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
@@ -71,8 +72,8 @@ export default function ContactDeveloperPage() {
                 For formal inquiries or if you prefer email:
               </p>
               <Button asChild variant="outline" className="w-full sm:w-auto">
-                <a href="mailto:hamza.munir.contact@gmail.com">
-                  <Mail className="mr-2 h-4 w-4" /> hamza.munir.contact@gmail.com
+                <a href={`mailto:${DEVELOPER_EMAIL}`}>
+                  <Mail className="mr-2 h-4 w-4" /> {DEVELOPER_EMAIL}
                 </a>
               </Button>
             </div>
