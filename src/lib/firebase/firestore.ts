@@ -1,7 +1,7 @@
 
 'use server';
 import { db } from '@/lib/firebase/config';
-import type { Transaction, Budget, FirestoreTransactionData, FirestoreBudgetData, UserSettings, NotificationSettings, Category, NewCategoryData, FirestoreCategoryData, Goal, FirestoreGoalData, DashboardWidgetSettings } from '@/types';
+import type { Transaction, Budget, FirestoreTransactionData, FirestoreBudgetData, UserSettings, NotificationSettings, Category, NewCategoryData, FirestoreCategoryData, Goal, FirestoreGoalData, DashboardWidgetSettings, UserExportData } from '@/types';
 import {
   collection,
   addDoc,
@@ -19,50 +19,60 @@ import {
   getDoc,
   setDoc,
   limit,
+  writeBatch,
 } from 'firebase/firestore';
 import type { DocumentSnapshot } from 'firebase/firestore';
+import { APP_VERSION } from '@/lib/constants';
 
 // Helper to safely convert Firestore data to ISO string
 const safeToISOString = (dateInput: any, fieldName: string, docId: string): string => {
   if (dateInput instanceof Timestamp) {
     return dateInput.toDate().toISOString();
   }
-  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function') {
-    console.warn(`[FirestoreUtils] Firestore FieldValue (potentially serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}'. Using current time as fallback.`);
-    return new Date().toISOString();
+  // Check if it's a Firestore ServerTimestamp sentinel object by checking for a specific method
+  // This check might need adjustment if the sentinel object structure changes
+  if (typeof dateInput === 'object' && dateInput !== null && typeof dateInput.isEqual === 'function' && dateInput.toString().includes('FieldValue.serverTimestamp')) {
+    console.warn(`[FirestoreUtils] Firestore FieldValue (serverTimestamp) encountered directly for field '${fieldName}' in document ID '${docId}' during read. Using current time as fallback.`);
+    return new Date().toISOString(); // Fallback for unresolved server timestamp
   }
   if (dateInput === null || dateInput === undefined) {
+    // For required fields like createdAt/updatedAt, a fallback might be necessary.
+    // For optional date fields (like Budget.endDate), returning empty or null might be intended.
+    // Here, for simplicity, if it's a timestamp field, let's return epoch for critical ones.
     if (['createdAt', 'updatedAt'].includes(fieldName)) {
+      console.warn(`[FirestoreUtils] Null or undefined value for critical date field '${fieldName}' in doc ID '${docId}'. Using epoch as fallback.`);
       return new Date(0).toISOString(); // Epoch for required fields
     }
-    return '';
+    return ''; // Or null, depending on how you want to handle optional empty dates
   }
 
   let date: Date;
   if (typeof dateInput === 'string' || typeof dateInput === 'number') {
     date = new Date(dateInput);
-  } else if (typeof dateInput.toDate === 'function') {
+  } else if (typeof dateInput.toDate === 'function') { // Handles Firestore Timestamps that might not be instanceof Timestamp (e.g., after JSON stringify/parse)
     try {
       date = dateInput.toDate();
-      if (!(date instanceof Date)) date = new Date(NaN);
+      if (!(date instanceof Date)) date = new Date(NaN); // Ensure it's a real Date object
     } catch (e) {
       console.warn(`[FirestoreUtils] Error calling .toDate() on field '${fieldName}' for doc ID '${docId}'. Input:`, dateInput, `Error:`, e);
       date = new Date(NaN);
     }
-  } else if (typeof dateInput === 'object' && 'seconds' in dateInput && 'nanoseconds' in dateInput) {
+  } else if (typeof dateInput === 'object' && 'seconds' in dateInput && 'nanoseconds' in dateInput) { // Handles plain objects from Firestore Timestamp structure
     try {
         date = new Timestamp(dateInput.seconds, dateInput.nanoseconds).toDate();
     } catch (e) {
         console.warn(`[FirestoreUtils] Error converting plain object to Timestamp for field '${fieldName}' for doc ID '${docId}'. Input:`, dateInput, `Error:`, e);
         date = new Date(NaN);
     }
-  } else {
+  }
+  else {
     console.warn(`[FirestoreUtils] Unrecognized date format for field '${fieldName}' in doc ID '${docId}'. Input:`, dateInput, `Type: ${typeof dateInput}. Attempting direct new Date().`);
-    date = new Date(dateInput);
+    date = new Date(dateInput); // Last resort
   }
 
   if (isNaN(date.getTime())) {
-    return new Date(0).toISOString();
+    console.error(`[FirestoreUtils] Invalid date created for field '${fieldName}' in doc ID '${docId}'. Input led to NaN. Using epoch as fallback. Input:`, dateInput);
+    return new Date(0).toISOString(); // Fallback for invalid dates
   }
   return date.toISOString();
 };
@@ -83,7 +93,7 @@ const transactionFromFirestore = (snapshot: QueryDocumentSnapshot<DocumentData> 
     type: data.type,
     paymentMethod: data.paymentMethod,
     location: data.location,
-    tags: data.tags || [], // Handle tags, default to empty array
+    tags: data.tags || [],
     recurrence: data.recurrence ? {
         isRecurring: data.recurrence.isRecurring,
         frequency: data.recurrence.frequency,
@@ -105,7 +115,7 @@ export async function addTransaction(userId: string, transactionData: Omit<Fires
         ...transactionData,
         date: Timestamp.fromDate(new Date(dateString)),
         userId,
-        tags: transactionData.tags || [], // Ensure tags array is saved
+        tags: transactionData.tags || [],
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
     };
@@ -115,7 +125,7 @@ export async function addTransaction(userId: string, transactionData: Omit<Fires
         if (transactionData.recurrence.endDate) {
             dataToSave.recurrence.endDate = Timestamp.fromDate(new Date(transactionData.recurrence.endDate));
         }
-        if (transactionData.recurrence.nextDueDate) {
+        if (transactionData.recurrence.nextDueDate) { // Ensure nextDueDate is also converted if present
             dataToSave.recurrence.nextDueDate = Timestamp.fromDate(new Date(transactionData.recurrence.nextDueDate));
         }
     } else {
@@ -131,8 +141,12 @@ export async function addTransaction(userId: string, transactionData: Omit<Fires
 }
 
 export async function getTransactions(userId: string, count?: number): Promise<Transaction[]> {
-  if (!userId) throw new Error('User ID is required to get transactions.');
+  if (!userId) {
+    console.error("[Firestore] getTransactions: User ID is missing.");
+    return []; // Return empty array or throw error based on how you want to handle
+  }
   try {
+    console.log(`[Firestore] getTransactions called for userId: ${userId}`);
     const transactionsColl = collection(db, 'users', userId, 'transactions');
     let q;
     if (count && count > 0) {
@@ -141,10 +155,11 @@ export async function getTransactions(userId: string, count?: number): Promise<T
         q = query(transactionsColl, orderBy('date', 'desc'));
     }
     const querySnapshot = await getDocs(q);
+    console.log(`[Firestore] getTransactions for userId ${userId}: Found ${querySnapshot.docs.length} documents.`);
     return querySnapshot.docs.map(docSnapshot => transactionFromFirestore(docSnapshot));
-  } catch (error) {
-    console.error(`[Firestore] Error getting transactions for userId ${userId}:`, error);
-    if ((error as any).code === 'permission-denied') {
+  } catch (error: any) {
+    console.error(`[Firestore] Error getting transactions for userId ${userId}:`, error.message, error.stack, error.code);
+    if (error.code === 'permission-denied' || error.code === 'PERMISSION_DENIED') { // Handle both string and enum style codes
         console.error("[Firestore] Permission denied while fetching transactions. Check Firestore rules.");
     }
     throw error;
@@ -186,7 +201,7 @@ export async function updateTransaction(userId: string, transactionId: string, t
             if (transactionData.recurrence.endDate) {
                 updateData.recurrence.endDate = Timestamp.fromDate(new Date(transactionData.recurrence.endDate));
             }
-            if (transactionData.recurrence.nextDueDate) {
+            if (transactionData.recurrence.nextDueDate) { // Handle nextDueDate
                 updateData.recurrence.nextDueDate = Timestamp.fromDate(new Date(transactionData.recurrence.nextDueDate));
             }
         } else {
@@ -258,14 +273,19 @@ export async function addBudget(userId: string, budgetData: Omit<FirestoreBudget
 }
 
 export async function getBudgets(userId: string): Promise<Budget[]> {
-  if (!userId) throw new Error('User ID is required to get budgets.');
+    if (!userId) {
+    console.error("[Firestore] getBudgets: User ID is missing.");
+    return [];
+  }
   try {
+    console.log(`[Firestore] getBudgets called for userId: ${userId}`);
     const q = query(collection(db, 'users', userId, 'budgets'), orderBy('createdAt', 'desc'));
     const querySnapshot = await getDocs(q);
+    console.log(`[Firestore] getBudgets for userId ${userId}: Found ${querySnapshot.docs.length} documents.`);
     return querySnapshot.docs.map(docSnapshot => budgetFromFirestore(docSnapshot));
-  } catch (error) {
-    console.error(`[Firestore] Error getting budgets for userId ${userId}:`, error);
-    if ((error as any).code === 'permission-denied') {
+  } catch (error: any) {
+    console.error(`[Firestore] Error getting budgets for userId ${userId}:`, error.message, error.stack, error.code);
+    if (error.code === 'permission-denied' || error.code === 'PERMISSION_DENIED') {
         console.error("[Firestore] Permission denied while fetching budgets. Check Firestore rules.");
     }
     throw error;
@@ -491,7 +511,13 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
       ...defaultSettings,
       updatedAt: serverTimestamp()
     });
-    return { ...defaultSettings, updatedAt: new Date().toISOString() };
+    // Fetch again to ensure serverTimestamp is resolved
+    const newSnap = await getDoc(docRef);
+    const newData = newSnap.data();
+    return {
+      ...defaultSettings,
+      updatedAt: newData?.updatedAt ? safeToISOString(newData.updatedAt, 'updatedAt', newSnap.id) : new Date().toISOString(),
+    };
 
   } catch (error) {
     console.error("[Firestore] Error getting user settings: ", error);
@@ -529,6 +555,153 @@ export async function updateUserDashboardSettings(userId: string, dashboardSetti
     await setDoc(settingsDocRef, { dashboardSettings, updatedAt: serverTimestamp() }, { merge: true });
   } catch (error) {
     console.error("[Firestore] Error updating dashboard settings: ", error);
+    throw error;
+  }
+}
+
+// --- Data Export/Import Functions ---
+export async function getAllUserDataForExport(userId: string): Promise<UserExportData> {
+  if (!userId) throw new Error('User ID is required for data export.');
+  try {
+    const transactions = (await getTransactions(userId)).map(({ id, userId, ...rest }) => rest);
+    const budgets = (await getBudgets(userId)).map(({ id, userId, ...rest }) => rest);
+    const goals = (await getGoals(userId)).map(({ id, userId, ...rest }) => rest);
+    const categories = (await getUserCategories(userId)).map(({ id, userId, ...rest }) => rest);
+    const settingsData = await getUserSettings(userId);
+    const settings = settingsData ? (({ updatedAt, ...rest }) => rest)(settingsData) : {
+      notifications: { budgetAlerts: true, billReminders: false, dailySummary: true },
+      appearance: { theme: 'system' as const },
+      currency: 'USD',
+      dashboardSettings: DEFAULT_DASHBOARD_SETTINGS,
+    };
+
+
+    return {
+      transactions,
+      budgets,
+      goals,
+      categories,
+      settings,
+      exportDate: new Date().toISOString(),
+      appVersion: APP_VERSION,
+    };
+  } catch (error) {
+    console.error("[Firestore] Error exporting all user data: ", error);
+    throw error;
+  }
+}
+
+async function deleteAllUserCollectionData(userId: string, collectionName: string): Promise<void> {
+  const collRef = collection(db, 'users', userId, collectionName);
+  const snapshot = await getDocs(query(collRef));
+  const batch = writeBatch(db);
+  snapshot.docs.forEach(doc => batch.delete(doc.ref));
+  await batch.commit();
+  console.log(`[Firestore] Deleted all data from ${collectionName} for user ${userId}`);
+}
+
+export async function importAllUserData(userId: string, data: UserExportData): Promise<void> {
+  if (!userId) throw new Error('User ID is required for data import.');
+  if (!data) throw new Error('No data provided for import.');
+
+  try {
+    // 1. Delete existing data
+    console.log("[Firestore Import] Deleting existing data...");
+    await deleteAllUserCollectionData(userId, 'transactions');
+    await deleteAllUserCollectionData(userId, 'budgets');
+    await deleteAllUserCollectionData(userId, 'goals');
+    await deleteAllUserCollectionData(userId, 'categories');
+
+    // 2. Import new data using batches
+    console.log("[Firestore Import] Importing new data...");
+
+    // Import Transactions
+    if (data.transactions && data.transactions.length > 0) {
+      const transactionsBatch = writeBatch(db);
+      data.transactions.forEach(item => {
+        const docRef = doc(collection(db, 'users', userId, 'transactions'));
+        transactionsBatch.set(docRef, {
+          ...item,
+          userId,
+          date: Timestamp.fromDate(new Date(item.date)),
+          createdAt: item.createdAt ? Timestamp.fromDate(new Date(item.createdAt)) : serverTimestamp(),
+          updatedAt: item.updatedAt ? Timestamp.fromDate(new Date(item.updatedAt)) : serverTimestamp(),
+          recurrence: item.recurrence ? {
+            ...item.recurrence,
+            endDate: item.recurrence.endDate ? Timestamp.fromDate(new Date(item.recurrence.endDate)) : null,
+            nextDueDate: item.recurrence.nextDueDate ? Timestamp.fromDate(new Date(item.recurrence.nextDueDate)) : null,
+          } : null,
+        });
+      });
+      await transactionsBatch.commit();
+      console.log(`[Firestore Import] Imported ${data.transactions.length} transactions.`);
+    }
+
+    // Import Budgets
+    if (data.budgets && data.budgets.length > 0) {
+      const budgetsBatch = writeBatch(db);
+      data.budgets.forEach(item => {
+        const docRef = doc(collection(db, 'users', userId, 'budgets'));
+        budgetsBatch.set(docRef, {
+          ...item,
+          userId,
+          startDate: Timestamp.fromDate(new Date(item.startDate)),
+          endDate: item.endDate ? Timestamp.fromDate(new Date(item.endDate)) : null,
+          createdAt: item.createdAt ? Timestamp.fromDate(new Date(item.createdAt)) : serverTimestamp(),
+          updatedAt: item.updatedAt ? Timestamp.fromDate(new Date(item.updatedAt)) : serverTimestamp(),
+        });
+      });
+      await budgetsBatch.commit();
+      console.log(`[Firestore Import] Imported ${data.budgets.length} budgets.`);
+    }
+
+    // Import Goals
+    if (data.goals && data.goals.length > 0) {
+      const goalsBatch = writeBatch(db);
+      data.goals.forEach(item => {
+        const docRef = doc(collection(db, 'users', userId, 'goals'));
+        goalsBatch.set(docRef, {
+          ...item,
+          userId,
+          targetDate: item.targetDate ? Timestamp.fromDate(new Date(item.targetDate)) : null,
+          createdAt: item.createdAt ? Timestamp.fromDate(new Date(item.createdAt)) : serverTimestamp(),
+          updatedAt: item.updatedAt ? Timestamp.fromDate(new Date(item.updatedAt)) : serverTimestamp(),
+        });
+      });
+      await goalsBatch.commit();
+      console.log(`[Firestore Import] Imported ${data.goals.length} goals.`);
+    }
+
+    // Import Categories
+    if (data.categories && data.categories.length > 0) {
+      const categoriesBatch = writeBatch(db);
+      data.categories.forEach(item => {
+        const docRef = doc(collection(db, 'users', userId, 'categories'));
+        categoriesBatch.set(docRef, {
+          ...item,
+          userId,
+          createdAt: item.createdAt ? Timestamp.fromDate(new Date(item.createdAt)) : serverTimestamp(),
+          updatedAt: item.updatedAt ? Timestamp.fromDate(new Date(item.updatedAt)) : serverTimestamp(),
+        });
+      });
+      await categoriesBatch.commit();
+      console.log(`[Firestore Import] Imported ${data.categories.length} categories.`);
+    }
+
+    // 3. Import Settings
+    if (data.settings) {
+      const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
+      await setDoc(settingsDocRef, {
+        ...data.settings,
+        updatedAt: serverTimestamp(),
+      });
+      console.log("[Firestore Import] Imported user settings.");
+    }
+
+    console.log("[Firestore Import] Data import completed successfully.");
+
+  } catch (error) {
+    console.error("[Firestore] Error importing all user data: ", error);
     throw error;
   }
 }

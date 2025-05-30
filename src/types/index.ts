@@ -18,7 +18,7 @@ export interface Transaction {
   type: TransactionType;
   paymentMethod?: string;
   location?: string;
-  tags?: string[]; // Added for tags
+  tags?: string[];
   recurrence?: RecurrenceSettings | null;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
@@ -139,6 +139,17 @@ export interface UserSettings {
   notifications: NotificationSettings;
   appearance?: AppearanceSettings;
   currency?: string; // e.g., 'USD', 'EUR', 'GBP'
-  dashboardSettings?: DashboardWidgetSettings; // Added for dashboard customization
+  dashboardSettings?: DashboardWidgetSettings;
   updatedAt?: string; // ISO string for when settings were last updated
+}
+
+// For Data Export/Import
+export interface UserExportData {
+  transactions: Omit<Transaction, 'id' | 'userId'>[];
+  budgets: Omit<Budget, 'id' | 'userId'>[];
+  goals: Omit<Goal, 'id' | 'userId'>[];
+  categories: Omit<Category, 'id' | 'userId'>[];
+  settings: Omit<UserSettings, 'updatedAt'>;
+  exportDate: string; // ISO string
+  appVersion?: string; // Optional app version
 }
