@@ -16,12 +16,13 @@ import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
-import ReportPreviewCard from '@/components/export/ReportPreviewCard';
+// Removed ReportPreviewCard import as it's no longer directly displayed in the preview area
 import DetailedTransactionsReport, { type ExportStyleTemplate } from '@/components/export/DetailedTransactionsReport';
+import ReportPreviewCard from '@/components/export/ReportPreviewCard'; // Still needed for the hidden capture div
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format, parseISO } from 'date-fns';
-import { ScrollArea } from '@/components/ui/scroll-area';
+// Removed ScrollArea as the preview section is removed.
 
 
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
@@ -90,12 +91,11 @@ export default function ExportPage() {
 
   const transactionsForReport = React.useMemo(() => {
     if (!transactionsData) return [];
-    let filtered = [...transactionsData]; 
+    let filtered = [...transactionsData];
 
     if (dateRange && dateRange.from && dateRange.to) {
       filtered = filtered.filter(t => {
         const transactionDate = parseISO(t.date);
-        // Ensure the full day is included in the range
         const fromDate = new Date(dateRange.from!);
         fromDate.setHours(0, 0, 0, 0);
         const toDate = new Date(dateRange.to!);
@@ -111,7 +111,7 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
+    return filtered.sort((a, b) => parseISO(b.date).getTime() - parseISO(a.date).getTime());
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
@@ -133,12 +133,11 @@ export default function ExportPage() {
       return;
     }
 
-
     setIsGenerating(true);
     const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions';
     const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light';
     const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
-    
+
     toast({
       title: `Generating ${reportTypeName}${filterName}...`,
       description: `Exporting as ${fileFormat.toUpperCase()}. Style: ${styleName}. This may take a moment.`,
@@ -150,28 +149,28 @@ export default function ExportPage() {
       fileNameBase += `_${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)}`;
     }
     fileNameBase += `_${styleName.replace(' ', '_')}_${safeDate}`;
-    
+
     if (!reportCaptureRef || !reportCaptureRef.current) {
         toast({ title: "Error", description: "Could not prepare report for capture.", variant: "destructive" });
         setIsGenerating(false);
         return;
     }
-    
-    await new Promise(resolve => setTimeout(resolve, 500)); 
+
+    await new Promise(resolve => setTimeout(resolve, 500));
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 2, 
+            scale: 2,
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff', 
+            backgroundColor: exportStyle === 'modern' && reportType === 'transactions' ? '#ffffff' : (exportStyle === 'modern' && reportType === 'summary' ? '#ffffff' : '#ffffff'),
             windowWidth: reportCaptureRef.current.scrollWidth,
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
-            scrollY: -window.scrollY, 
+            scrollY: -window.scrollY,
             scrollX: 0,
             allowTaint: true,
         });
-        const imgData = canvas.toDataURL('image/png', 0.95); 
+        const imgData = canvas.toDataURL('image/png', 0.95);
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -184,9 +183,9 @@ export default function ExportPage() {
                 orientation: canvas.width > canvas.height ? 'l' : 'p',
                 unit: 'px',
                 format: [canvas.width, canvas.height],
-                compress: true, 
+                compress: true,
             });
-            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST'); 
+            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST');
             pdf.save(`${fileNameBase}.pdf`);
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PDF) downloaded. Style: ${styleName}.`, variant: "default" });
         }
@@ -244,9 +243,8 @@ export default function ExportPage() {
         )}
       </div>
 
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <Card className="md:col-span-1 shadow-lg">
+      <div className="grid grid-cols-1 md:grid-cols-1 gap-8"> {/* Changed to grid-cols-1 */}
+        <Card className="shadow-lg"> {/* This card will now take full width on medium screens */}
           <CardHeader>
             <CardTitle>Export Options</CardTitle>
             <CardDescription>Select your preferences for the data export.</CardDescription>
@@ -352,46 +350,7 @@ export default function ExportPage() {
           </CardContent>
         </Card>
 
-        <div className="md:col-span-2">
-          <Card className="shadow-lg">
-            <CardHeader>
-              <CardTitle>Report Preview</CardTitle>
-              <CardDescription>A preview of the financial summary report. Detailed transaction reports are generated directly.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ScrollArea className="h-[600px] w-full border rounded-md p-1 bg-muted/30">
-                 {/* Only preview summary report directly */}
-                {reportType === 'summary' && (
-                    <div className="bg-background p-0 rounded-lg w-full">
-                        <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
-                    </div>
-                )}
-
-                {reportType === 'transactions' && (
-                     <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
-                        <FileText className="h-12 w-12 mb-3 text-gray-400"/>
-                        <p>Detailed transaction reports are generated directly upon clicking "Generate Report".</p>
-                        <p>There is no live preview for this report type to optimize performance.</p>
-                    </div>
-                )}
-
-                {reportType === 'summary' && (!transactionsForReport || transactionsForReport.length === 0) && !transactionsLoading && (
-                    <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
-                        <BarChart2 className="h-12 w-12 mb-3 text-gray-400"/>
-                        <p>No transactions match your current filter criteria for the selected period.</p>
-                        <p>Adjust your filters or date range to see a preview.</p>
-                    </div>
-                )}
-                {transactionsLoading && (
-                     <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
-                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary mb-2" />
-                        <p>Loading transaction data...</p>
-                    </div>
-                )}
-              </ScrollArea>
-            </CardContent>
-          </Card>
-        </div>
+        {/* The preview section is removed from here */}
       </div>
     </div>
   );
