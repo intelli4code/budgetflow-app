@@ -1,12 +1,12 @@
 
 'use client';
 
-import * as React from 'react';
+import * as _React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit3, Trash2, Loader2, Eye, ArrowUpDown, ArrowUp, ArrowDown, TagsIcon } from "lucide-react";
+import { MoreHorizontal, Edit3, Trash2, Loader2, Eye, ArrowUpDown, ArrowUp, ArrowDown, TagsIcon, Repeat } from "lucide-react"; // Added Repeat
 import type { Transaction } from "@/types";
 import { format as formatDateFns, parseISO } from "date-fns";
 import { Input } from '../ui/input';
@@ -35,17 +35,17 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const { toast } = useToast();
   const router = useRouter();
 
-  const [filterDate, setFilterDate] = React.useState('');
-  const [filterCategory, setFilterCategory] = React.useState(ALL_CATEGORIES_VALUE);
-  const [searchTerm, setSearchTerm] = React.useState('');
-  const [tagFilter, setTagFilter] = React.useState(''); // Added for tag filtering
-  const [isDeletingId, setIsDeletingId] = React.useState<string | null>(null);
+  const [filterDate, setFilterDate] = _React.useState('');
+  const [filterCategory, setFilterCategory] = _React.useState(ALL_CATEGORIES_VALUE);
+  const [searchTerm, setSearchTerm] = _React.useState('');
+  const [tagFilter, setTagFilter] = _React.useState('');
+  const [isDeletingId, setIsDeletingId] = _React.useState<string | null>(null);
 
-  const [minAmountFilter, setMinAmountFilter] = React.useState('');
-  const [maxAmountFilter, setMaxAmountFilter] = React.useState('');
-  const [paymentMethodFilter, setPaymentMethodFilter] = React.useState('');
-  const [sortColumn, setSortColumn] = React.useState<SortableColumn>('date');
-  const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
+  const [minAmountFilter, setMinAmountFilter] = _React.useState('');
+  const [maxAmountFilter, setMaxAmountFilter] = _React.useState('');
+  const [paymentMethodFilter, setPaymentMethodFilter] = _React.useState('');
+  const [sortColumn, setSortColumn] = _React.useState<SortableColumn>('date');
+  const [sortDirection, setSortDirection] = _React.useState<SortDirection>('desc');
 
 
   const deleteMutation = useMutation({
@@ -59,6 +59,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
       queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
       queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['goals', user?.uid] }); // Invalidate goals query
     },
     onError: (error: Error) => {
       toast({ title: "Error Deleting", description: error.message || "Could not delete transaction.", variant: "destructive" });
@@ -93,7 +94,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     return <ArrowDown className="ml-2 h-3 w-3" />;
   };
 
-  const filteredTransactions = React.useMemo(() => {
+  const filteredTransactions = _React.useMemo(() => {
     const minAmount = parseFloat(minAmountFilter);
     const maxAmount = parseFloat(maxAmountFilter);
     const searchTag = tagFilter.trim().toLowerCase();
@@ -114,13 +115,13 @@ export default function TransactionsTable({ transactions: initialTransactions }:
         if (!paymentMethodFilter) return true;
         return transaction.paymentMethod?.toLowerCase().includes(paymentMethodFilter.toLowerCase());
       })
-      .filter(transaction => { // Added tag filter
+      .filter(transaction => { 
         if (!searchTag) return true;
         return transaction.tags?.some(tag => tag.toLowerCase().includes(searchTag));
       });
   }, [initialTransactions, filterDate, filterCategory, searchTerm, minAmountFilter, maxAmountFilter, paymentMethodFilter, tagFilter]);
 
-  const sortedTransactions = React.useMemo(() => {
+  const sortedTransactions = _React.useMemo(() => {
     if (!sortColumn) return filteredTransactions;
     return [...filteredTransactions].sort((a, b) => {
       let comparison = 0;
@@ -133,7 +134,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     });
   }, [filteredTransactions, sortColumn, sortDirection]);
 
-  const uniqueCategories = React.useMemo(() => {
+  const uniqueCategories = _React.useMemo(() => {
     const categories = new Set(initialTransactions.map(t => t.categoryId));
     return Array.from(categories);
   }, [initialTransactions]);
@@ -145,7 +146,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     setMinAmountFilter('');
     setMaxAmountFilter('');
     setPaymentMethodFilter('');
-    setTagFilter(''); // Reset tag filter
+    setTagFilter(''); 
     setSortColumn('date');
     setSortDirection('desc');
   };
@@ -202,7 +203,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
                 className="w-full"
             />
-            <Input // Added Tag Filter Input
+            <Input 
                 type="text"
                 placeholder="Filter by tag..."
                 value={tagFilter}
@@ -246,12 +247,17 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                 <TableRow key={transaction.id}>
                   <TableCell className="px-2 py-3 sm:px-4 whitespace-nowrap">{formatDateFns(parseISO(transaction.date), "MMM d, yy")}</TableCell>
                   <TableCell className="font-medium px-2 py-3 sm:px-4">
-                    <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary block truncate max-w-[80px] sm:max-w-[100px] md:max-w-[150px] lg:max-w-xs">
-                        {transaction.description}
-                    </Link>
+                    <div className="flex items-center gap-1">
+                        {transaction.recurrence?.isRecurring && (
+                            <Repeat className="h-3 w-3 text-muted-foreground flex-shrink-0" title="Recurring Transaction" />
+                        )}
+                        <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary block truncate max-w-[80px] sm:max-w-[100px] md:max-w-[150px] lg:max-w-xs">
+                            {transaction.description}
+                        </Link>
+                    </div>
                     {transaction.tags && transaction.tags.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
-                            {transaction.tags.slice(0, 3).map(tag => ( // Show max 3 tags for brevity
+                            {transaction.tags.slice(0, 3).map(tag => ( 
                                 <Badge key={tag} variant="secondary" className="text-xs px-1.5 py-0.5">{tag}</Badge>
                             ))}
                             {transaction.tags.length > 3 && <Badge variant="outline" className="text-xs px-1.5 py-0.5">...</Badge>}
