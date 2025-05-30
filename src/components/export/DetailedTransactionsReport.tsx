@@ -25,16 +25,15 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     // Styles mimicking ReportPreviewCard (ShadCN Card style)
     const getModernStyles = () => `
       .report-container-detailed-modern {
-        font-family: var(--font-geist-sans, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+        font-family: Arial, sans-serif; /* Simplified font family */
         color: hsl(var(--foreground));
-        background-color: hsl(var(--card)) !important;
-        padding: 20px;
+        background-color: hsl(var(--card)) !important; /* Important to ensure capture background */
+        padding: 20px; /* Equivalent to p-5 or p-6 */
         border: 1px solid hsl(var(--border));
         border-radius: var(--radius); /* ShadCN's default radius */
-        /* box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); */ /* Removed to test angle error */
         width: 100%;
-        max-width: 800px; 
-        margin: 0 auto;
+        max-width: 800px; /* Or your preferred max-width */
+        margin: 0 auto; /* Center the report */
         box-sizing: border-box;
       }
       .report-header-detailed-modern { /* Mimics CardHeader */
@@ -46,7 +45,6 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         font-size: 1.5rem; /* text-2xl */
         font-weight: 600; /* font-semibold */
         line-height: 1;
-        /* letter-spacing: -0.025em; */ /* Removed as it can be tricky for some parsers */
         color: hsl(var(--card-foreground));
         margin-bottom: 0.375rem; /* space-y-1.5 in CardHeader */
       }
