@@ -1,26 +1,26 @@
-import type { SVGProps } from 'react';
+import Image from 'next/image';
+import type { HTMLAttributes } from 'react';
+import { cn } from '@/lib/utils';
 
-export function Logo(props: SVGProps<SVGSVGElement>) {
+interface LogoProps extends HTMLAttributes<HTMLDivElement> {
+  // Custom props for the Logo component, if any, can be added here.
+  // For now, we rely on className for sizing.
+}
+
+export function Logo({ className, ...props }: LogoProps) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 200 50"
-      width="120"
-      height="30"
-      aria-label="BudgetFlow Logo"
+    <div
+      className={cn("relative", className)} // The className passed from parent will control the size
+      aria-label="BudgetFlow App Icon"
       {...props}
     >
-      <rect width="200" height="50" fill="none" />
-      <text
-        x="10"
-        y="35"
-        fontFamily="var(--font-geist-sans), system-ui, sans-serif"
-        fontSize="30"
-        fontWeight="bold"
-        fill="currentColor"
-      >
-        BudgetFlow
-      </text>
-    </svg>
+      <Image
+        src="https://lh5.googleusercontent.com/qWl9BqoaHjlBANLIs8xLRHA-e1gojKLruoUUfYqdEGt-7tIc1LGmv3pfKAZFk9Yb60YX3_j0uMbXOGZ1hZ7zod8=w1280"
+        alt="BudgetFlow App Icon"
+        layout="fill"
+        objectFit="contain" // Ensures the image scales nicely and maintains aspect ratio
+        priority // Marks the image as high-priority, good for LCP elements like logos
+      />
+    </div>
   );
 }
