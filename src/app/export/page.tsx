@@ -24,7 +24,6 @@ import { format, parseISO } from 'date-fns';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 
-// Placeholder for DatePickerWithRange component
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
   const [startDate, setStartDate] = React.useState<Date | undefined>(date?.from);
   const [endDate, setEndDate] = React.useState<Date | undefined>(date?.to);
@@ -44,7 +43,7 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
   };
 
   return (
-    <div className="flex flex-col sm:flex-row gap-2 items-center">
+    <div className="flex flex-col lg:flex-row gap-2 lg:items-center">
       <input
         type="date"
         value={startDate ? startDate.toISOString().split('T')[0] : ''}
@@ -52,7 +51,7 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
         className="border border-input rounded-md px-3 py-2 text-sm w-full bg-background text-foreground"
         aria-label="Start Date"
       />
-      <span className="text-muted-foreground">to</span>
+      <span className="text-muted-foreground self-center lg:self-auto">to</span>
       <input
         type="date"
         value={endDate ? endDate.toISOString().split('T')[0] : ''}
@@ -97,7 +96,6 @@ export default function ExportPage() {
     if (dateRange && dateRange.from && dateRange.to) {
       filtered = filtered.filter(t => {
         const transactionDate = parseISO(t.date);
-        // Ensure dates are compared at the beginning of the day for `from` and end of day for `to` for inclusiveness
         const fromDate = new Date(dateRange.from!);
         fromDate.setHours(0, 0, 0, 0);
         const toDate = new Date(dateRange.to!);
@@ -159,14 +157,13 @@ export default function ExportPage() {
         return;
     }
     
-    // Ensure content is rendered before capture by waiting a bit
     await new Promise(resolve => setTimeout(resolve, 500)); 
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 2, // Increased scale for better resolution
+            scale: 2, 
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' ? '#1A202C' : '#ffffff', 
+            backgroundColor: exportStyle === 'modern' && reportType === 'transactions' ? '#1A202C' : (exportStyle === 'modern' && reportType === 'summary' ? '#1A202C' : '#ffffff'),
             windowWidth: reportCaptureRef.current.scrollWidth, 
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
@@ -174,7 +171,7 @@ export default function ExportPage() {
             scrollX: 0,
             allowTaint: true,
         });
-        const imgData = canvas.toDataURL('image/png', 0.95); // High quality PNG
+        const imgData = canvas.toDataURL('image/png', 0.95); 
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -187,9 +184,9 @@ export default function ExportPage() {
                 orientation: canvas.width > canvas.height ? 'l' : 'p',
                 unit: 'px',
                 format: [canvas.width, canvas.height],
-                compress: true, // Enable PDF compression
+                compress: true, 
             });
-            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST'); // Use FAST compression
+            pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST'); 
             pdf.save(`${fileNameBase}.pdf`);
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PDF) downloaded. Style: ${styleName}.`, variant: "default" });
         }
@@ -352,7 +349,6 @@ export default function ExportPage() {
             </CardHeader>
             <CardContent>
               <ScrollArea className="h-[600px] w-full border rounded-md p-1 bg-muted/30">
-                {/* This div is the actual target for html2canvas */}
                 <div ref={reportCaptureRef} id="report-capture-content" className="bg-background p-0 rounded-lg w-full">
                     {reportType === 'summary' && (
                         <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />

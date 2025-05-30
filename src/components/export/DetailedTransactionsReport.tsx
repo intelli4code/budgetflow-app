@@ -22,13 +22,12 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       ? `${format(dateRange.from, 'PP')} - ${format(dateRange.to, 'PP')}`
       : 'All Time';
 
-    // Styles based on the provided image for 'modern' (dark theme)
     const getModernStyles = () => `
       .report-container-detailed-modern {
         font-family: 'Arial', sans-serif;
-        color: #E2E8F0; /* Default light text for dark background */
-        background-color: #1A202C; /* Dark charcoal/blue background */
-        padding: 30px 20px;
+        color: #E2E8F0; 
+        background-color: #1A202C; 
+        padding: 20px; /* Overall padding for the report content */
         width: 100%;
         max-width: 800px; 
         margin: 0 auto; 
@@ -38,48 +37,51 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         margin-bottom: 25px;
       }
       .report-header-detailed-modern h1 {
-        font-size: 26px; /* Slightly smaller than previous modern */
-        color: #FFFFFF; /* White title */
+        font-size: 28px; 
+        color: #FFFFFF; 
         font-weight: bold;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
       }
-      .report-header-detailed-modern p {
-        font-size: 13px;
-        color: #A0AEC0; /* Light gray for subheadings */
-        margin: 3px 0;
+      .report-header-detailed-modern h5 {
+        font-size: 14px;
+        color: #BDC3C7; /* Off-white */
+        font-weight: normal;
+        margin-top: 5px;
+        margin-bottom: 5px;
+      }
+      .report-header-detailed-modern hr {
+        border: 0;
+        height: 1px;
+        background-color: #4A5568; /* Darker gray for line */
+        margin-top: 15px;
+        margin-bottom: 25px;
       }
       .report-table-detailed-modern {
         width: 100%;
         border-collapse: collapse; 
         margin-top: 20px;
-        border: none;
+        border: 2px solid white;
       }
       .report-table-detailed-modern th, 
       .report-table-detailed-modern td {
         padding: 10px 12px;
         text-align: left;
         font-size: 12px;
-        border-bottom: 1px solid #2D3748; /* Darker border for rows */
+        border: 1px solid white; /* Internal cell borders */
       }
       .report-table-detailed-modern thead tr {
-        background-color: #2D3748 !important; /* Slightly lighter dark for header bg */
+        background-color: #FFFFFF !important; 
       }
       .report-table-detailed-modern thead th {
-        color: #E2E8F0 !important; /* Light text for header */
+        color: #000000 !important; 
         font-weight: bold;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
-        border-bottom: 2px solid #4A5568; /* Contrasting border below headers */
       }
       .report-table-detailed-modern tbody tr {
-        background-color: transparent !important; /* Inherit container dark bg */
-        color: #CBD5E0 !important; /* Lighter gray for body text */
+        background-color: #000000 !important; 
       }
-      .report-table-detailed-modern tbody tr:hover {
-        background-color: #2D3748 !important; /* Hover effect */
-      }
-      .report-table-detailed-modern tbody tr:last-child td {
-         border-bottom: none;
+      .report-table-detailed-modern tbody td {
+         color: #FFFFFF !important; 
       }
       .report-table-detailed-modern .amount-expense {
         color: #F56565 !important; /* Red for expense */
@@ -93,9 +95,17 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         text-align: center;
         margin-top: 30px;
         padding-top: 15px;
-        font-size: 11px;
-        color: #718096; /* Medium gray for watermark */
-        border-top: 1px solid #2D3748;
+        font-size: 12px;
+        color: #A0AEC0; /* Medium gray for watermark */
+      }
+      .watermark-detailed-modern hr {
+        border: 0;
+        height: 1px;
+        background-color: #4A5568;
+        margin-bottom: 15px;
+        width: 50%;
+        margin-left: auto;
+        margin-right: auto;
       }
     `;
 
@@ -112,16 +122,24 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         padding-bottom: 10px;
         border-bottom: 1px solid #cccccc;
       }
-      .report-header-detailed-simple h1 {
-        font-size: 22px;
+      .report-header-detailed-simple h1 { /* Changed from h2 */
+        font-size: 22px; /* Adjusted */
         margin-bottom: 5px;
         color: #333333;
         font-weight: 600;
       }
-      .report-header-detailed-simple p {
-        font-size: 12px;
+      .report-header-detailed-simple h5 { /* Changed from p */
+        font-size: 12px; /* Adjusted */
         color: #555555;
         margin: 2px 0;
+        font-weight: normal;
+      }
+       .report-header-detailed-simple hr {
+        border: 0;
+        height: 1px;
+        background-color: #DDDDDD;
+        margin-top: 10px;
+        margin-bottom: 15px;
       }
       .report-table-detailed-simple {
         width: 100%;
@@ -141,6 +159,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       .report-table-detailed-simple thead th {
         color: #333333 !important;
         font-weight: bold;
+        text-transform: uppercase;
       }
       .report-table-detailed-simple tbody tr {
         background-color: #ffffff !important;
@@ -162,9 +181,17 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         text-align: center;
         margin-top: 25px;
         padding-top: 10px;
-        font-size: 9px;
+        font-size: 10px; /* Adjusted */
         color: #aaaaaa;
-        border-top: 1px solid #eeeeee;
+      }
+      .watermark-detailed-simple hr {
+        border: 0;
+        height: 1px;
+        background-color: #EEEEEE;
+        margin-bottom: 10px;
+        width: 50%;
+        margin-left: auto;
+        margin-right: auto;
       }
     `;
 
@@ -177,15 +204,17 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
     if (!transactions || transactions.length === 0) {
       return (
-        <div ref={ref} className={`p-8 text-center font-sans ${containerClass} ${isModern ? 'text-muted-foreground' : 'text-gray-500'}`}>
+        <div ref={ref} className={`p-8 text-center font-sans ${containerClass}`} style={{ backgroundColor: isModern ? '#1A202C' : '#ffffff' }}>
           <style jsx global>{stylesToApply}</style>
           <div className={headerClass}>
             <h1>Detailed Transaction Report</h1>
-            <p>Period: {formattedDateRange}</p>
-            <p>Currency: {currency}</p>
+            <h5>Period: {formattedDateRange}</h5>
+            <h5>Currency: {currency}</h5>
+            <hr />
           </div>
-          <p className="py-10">No transactions to display for the selected criteria.</p>
+          <p className="py-10" style={{color: isModern ? '#CBD5E0' : '#555555'}}>No transactions to display for the selected criteria.</p>
           <div className={watermarkClass}>
+            <hr />
             Expense tracker by Hamza Munir
           </div>
         </div>
@@ -202,8 +231,9 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         `}</style>
         <div className={headerClass}>
           <h1>Detailed Transaction Report</h1>
-          <p>Period: {formattedDateRange}</p>
-          <p>Currency: {currency}</p>
+          <h5>Period: {formattedDateRange}</h5>
+          <h5>Currency: {currency}</h5>
+          <hr />
         </div>
         <table className={tableClass}>
           <thead>
@@ -230,6 +260,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
           </tbody>
         </table>
         <div className={watermarkClass}>
+          <hr />
           Expense tracker by Hamza Munir
         </div>
       </div>
