@@ -17,7 +17,7 @@ import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import ReportPreviewCard from '@/components/export/ReportPreviewCard';
-import DetailedTransactionsReport from '@/components/export/DetailedTransactionsReport';
+import DetailedTransactionsReport, { type ExportStyleTemplate } from '@/components/export/DetailedTransactionsReport';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format, parseISO } from 'date-fns';
@@ -65,7 +65,6 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
 
 type ExportReportType = 'transactions' | 'summary';
 type TransactionFilterType = 'all' | 'income' | 'expense';
-type ExportStyleTemplate = 'modern' | 'simpleLight';
 
 
 export default function ExportPage() {
@@ -91,11 +90,12 @@ export default function ExportPage() {
 
   const transactionsForReport = React.useMemo(() => {
     if (!transactionsData) return [];
-    let filtered = [...transactionsData]; // Create a new array to avoid mutating the original
+    let filtered = [...transactionsData]; 
 
     if (dateRange && dateRange.from && dateRange.to) {
       filtered = filtered.filter(t => {
         const transactionDate = parseISO(t.date);
+        // Ensure the full day is included in the range
         const fromDate = new Date(dateRange.from!);
         fromDate.setHours(0, 0, 0, 0);
         const toDate = new Date(dateRange.to!);
@@ -111,8 +111,6 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    // Sort by date, newest first if it's for display, oldest first for reports generally.
-    // For reports, chronological (oldest first) is often preferred.
     return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
@@ -137,8 +135,8 @@ export default function ExportPage() {
 
 
     setIsGenerating(true);
-    const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions Report';
-    const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light'; // Adjusted "Modern Dark" to just "Modern"
+    const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions';
+    const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light';
     const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
     
     toast({
@@ -165,9 +163,8 @@ export default function ExportPage() {
         const canvas = await html2canvas(reportCaptureRef.current, {
             scale: 2, 
             useCORS: true,
-            // Set background based on style, default to white if not modern dark.
-            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff',
-            windowWidth: reportCaptureRef.current.scrollWidth, 
+            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff', 
+            windowWidth: reportCaptureRef.current.scrollWidth,
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
             scrollY: -window.scrollY, 
@@ -236,6 +233,17 @@ export default function ExportPage() {
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
       <PageHeader title="Export Data" description="Generate reports of your financial data." />
+
+      {/* Hidden div for capturing report content */}
+      <div ref={reportCaptureRef} className="absolute -left-[9999px] top-auto w-auto h-auto" aria-hidden="true">
+        {reportType === 'summary' && (
+            <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
+        )}
+        {reportType === 'transactions' && (
+            <DetailedTransactionsReport transactions={transactionsForReport} currency={currency} dateRange={dateRange} styleTemplate={exportStyle} />
+        )}
+      </div>
+
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         <Card className="md:col-span-1 shadow-lg">
@@ -338,7 +346,7 @@ export default function ExportPage() {
             <div className="text-sm text-muted-foreground pt-2 flex items-start">
               <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
               <span>
-                Note: For long detailed reports, PDF format is recommended. Ensure the preview reflects the desired content before exporting. Browser performance may vary with very long reports.
+                Note: For long detailed reports, PDF format is recommended. Browser performance may vary with very long reports.
               </span>
             </div>
           </CardContent>
@@ -348,31 +356,38 @@ export default function ExportPage() {
           <Card className="shadow-lg">
             <CardHeader>
               <CardTitle>Report Preview</CardTitle>
-              <CardDescription>A preview of how your report will look. Styles apply to the actual export.</CardDescription>
+              <CardDescription>A preview of the financial summary report. Detailed transaction reports are generated directly.</CardDescription>
             </CardHeader>
             <CardContent>
               <ScrollArea className="h-[600px] w-full border rounded-md p-1 bg-muted/30">
-                <div ref={reportCaptureRef} id="report-capture-content" className="bg-background p-0 rounded-lg w-full">
-                    {reportType === 'summary' && (
+                 {/* Only preview summary report directly */}
+                {reportType === 'summary' && (
+                    <div className="bg-background p-0 rounded-lg w-full">
                         <ReportPreviewCard transactions={transactionsForReport} dateRange={dateRange} currency={currency} />
-                    )}
-                    {reportType === 'transactions' && (
-                        <DetailedTransactionsReport transactions={transactionsForReport} currency={currency} dateRange={dateRange} styleTemplate={exportStyle} />
-                    )}
-                     {(!transactionsForReport || transactionsForReport.length === 0) && !transactionsLoading && (
-                        <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
-                            {reportType === 'summary' ? <BarChart2 className="h-12 w-12 mb-3 text-gray-400"/> : <FileText className="h-12 w-12 mb-3 text-gray-400"/>}
-                            <p>No transactions match your current filter criteria for the selected period.</p>
-                            <p>Adjust your filters or date range to see a preview.</p>
-                        </div>
-                    )}
-                    {transactionsLoading && (
-                         <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
-                            <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary mb-2" />
-                            <p>Loading transaction data for preview...</p>
-                        </div>
-                    )}
-                </div>
+                    </div>
+                )}
+
+                {reportType === 'transactions' && (
+                     <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
+                        <FileText className="h-12 w-12 mb-3 text-gray-400"/>
+                        <p>Detailed transaction reports are generated directly upon clicking "Generate Report".</p>
+                        <p>There is no live preview for this report type to optimize performance.</p>
+                    </div>
+                )}
+
+                {reportType === 'summary' && (!transactionsForReport || transactionsForReport.length === 0) && !transactionsLoading && (
+                    <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
+                        <BarChart2 className="h-12 w-12 mb-3 text-gray-400"/>
+                        <p>No transactions match your current filter criteria for the selected period.</p>
+                        <p>Adjust your filters or date range to see a preview.</p>
+                    </div>
+                )}
+                {transactionsLoading && (
+                     <div className="text-center py-10 text-muted-foreground flex flex-col items-center justify-center h-full">
+                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary mb-2" />
+                        <p>Loading transaction data...</p>
+                    </div>
+                )}
               </ScrollArea>
             </CardContent>
           </Card>
@@ -381,4 +396,3 @@ export default function ExportPage() {
     </div>
   );
 }
-
