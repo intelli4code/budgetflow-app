@@ -6,7 +6,7 @@ import PageHeader from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Loader2, AlertTriangle, Lightbulb, Sparkles, ShoppingCart, Landmark } from 'lucide-react';
+import { Loader2, AlertTriangle, Lightbulb, Sparkles, ShoppingCart, Landmark, Target } from 'lucide-react'; // Added Target
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import type { Transaction, Budget } from '@/types';
@@ -21,11 +21,13 @@ const prepareBudgetsWithSpending = (budgets: Budget[], transactions: Transaction
   return budgets.map(budget => {
     let currentSpent = 0;
     if (budget.categoryId) {
+      // Filter transactions for this specific category and for the budget's period if applicable
+      // For simplicity, this example assumes monthly budgets align with all transactions for the category.
+      // A more robust solution would check transaction dates against budget.startDate and budget.endDate.
       currentSpent = transactions
         .filter(t => t.type === 'expense' && t.categoryId === budget.categoryId)
-        // Consider date range for budget period if applicable (e.g., for monthly budgets)
         .reduce((sum, t) => sum + t.amount, 0);
-    } else { // Overall budget
+    } else { // Overall budget (if budget.categoryId is null/undefined)
       currentSpent = transactions
         .filter(t => t.type === 'expense')
         .reduce((sum, t) => sum + t.amount, 0);
