@@ -1,6 +1,6 @@
 
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download, Sparkles, Flag, DatabaseZap, MessageCircle } from 'lucide-react'; // Added MessageCircle
+import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download, Sparkles, Flag, DatabaseZap, MessageCircle, Bot } from 'lucide-react'; // Added Bot
 
 export interface NavItem {
   label: string;
@@ -15,6 +15,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Goals', href: '/goals', icon: Flag },
   { label: 'Analysis', href: '/analysis', icon: BarChart3 },
   { label: 'AI Insights', href: '/ai-insights', icon: Sparkles },
+  { label: 'AI Chat', href: '/ai-chat', icon: Bot }, // New AI Chat page
   { label: 'Export Reports', href: '/export', icon: Download },
   { label: 'Data Management', href: '/data-management', icon: DatabaseZap },
   { label: 'Settings', href: '/settings', icon: Settings },
@@ -35,11 +36,11 @@ export const SUPPORTED_CURRENCIES = [
   { code: 'PKR', name: 'Pakistani Rupee', symbol: '₨' },
 ];
 
-export const MAX_FILE_SIZE_MB = 10; // For transaction receipts
-export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+// export const MAX_FILE_SIZE_MB = 10; // For transaction receipts - Removed as per user request
+// export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024; // Removed
 
-export const MAX_PROFILE_PIC_SIZE_MB = 1; // For profile pictures
-export const MAX_PROFILE_PIC_SIZE_BYTES = MAX_PROFILE_PIC_SIZE_MB * 1024 * 1024;
+// export const MAX_PROFILE_PIC_SIZE_MB = 1; // For profile pictures - Removed
+// export const MAX_PROFILE_PIC_SIZE_BYTES = MAX_PROFILE_PIC_SIZE_MB * 1024 * 1024; // Removed
 
 
 export const GOAL_ICONS = [
@@ -50,7 +51,7 @@ export const GOAL_ICONS = [
 
 export const RECURRENCE_FREQUENCIES = [
     'daily', 'weekly', 'bi-weekly', 'monthly', 'yearly'
-] as const; // Add 'as const' for stricter typing
+] as const; 
 
 export const RECURRENCE_FREQUENCY_LABELS: Record<typeof RECURRENCE_FREQUENCIES[number], string> = {
     daily: "Daily",
