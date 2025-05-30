@@ -1,6 +1,6 @@
 
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download, Sparkles, Flag, DatabaseZap } from 'lucide-react'; // Added DatabaseZap
+import { LayoutDashboard, ListChecks, Target, BarChart3, Settings, Download, Sparkles, Flag, DatabaseZap, MessageCircle } from 'lucide-react'; // Added MessageCircle
 
 export interface NavItem {
   label: string;
@@ -16,12 +16,13 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Analysis', href: '/analysis', icon: BarChart3 },
   { label: 'AI Insights', href: '/ai-insights', icon: Sparkles },
   { label: 'Export Reports', href: '/export', icon: Download },
-  { label: 'Data Management', href: '/data-management', icon: DatabaseZap }, // New Data Management Page
+  { label: 'Data Management', href: '/data-management', icon: DatabaseZap },
   { label: 'Settings', href: '/settings', icon: Settings },
+  { label: 'Contact Developer', href: '/contact-developer', icon: MessageCircle },
 ];
 
 export const APP_NAME = 'BudgetFlow';
-export const APP_VERSION = '1.0.0'; // Optional: for export data
+export const APP_VERSION = '1.0.0'; 
 
 export const SUPPORTED_CURRENCIES = [
   { code: 'USD', name: 'US Dollar', symbol: '$' },
@@ -34,9 +35,12 @@ export const SUPPORTED_CURRENCIES = [
   { code: 'PKR', name: 'Pakistani Rupee', symbol: '₨' },
 ];
 
-// Max file size for receipts (e.g., 10MB)
-export const MAX_FILE_SIZE_MB = 10;
+export const MAX_FILE_SIZE_MB = 10; // For transaction receipts
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+export const MAX_PROFILE_PIC_SIZE_MB = 1; // For profile pictures
+export const MAX_PROFILE_PIC_SIZE_BYTES = MAX_PROFILE_PIC_SIZE_MB * 1024 * 1024;
+
 
 export const GOAL_ICONS = [
     "Award", "Briefcase", "Car", "Coins", "CreditCard", "DollarSign", "Gift",
@@ -44,10 +48,11 @@ export const GOAL_ICONS = [
     "Save", "ShoppingBag", "Smile", "Star", "TrendingUp", "Wallet", "PiggyBank"
 ];
 
-export const RECURRENCE_FREQUENCIES: RecurrenceSettings['frequency'][] = [
+export const RECURRENCE_FREQUENCIES = [
     'daily', 'weekly', 'bi-weekly', 'monthly', 'yearly'
-];
-export const RECURRENCE_FREQUENCY_LABELS: Record<RecurrenceSettings['frequency'], string> = {
+] as const; // Add 'as const' for stricter typing
+
+export const RECURRENCE_FREQUENCY_LABELS: Record<typeof RECURRENCE_FREQUENCIES[number], string> = {
     daily: "Daily",
     weekly: "Weekly",
     'bi-weekly': "Bi-Weekly",

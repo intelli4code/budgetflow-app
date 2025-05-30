@@ -3,7 +3,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, Bell, UserCircle, Search, PlusCircle, LogOut, Loader2 } from 'lucide-react';
+import { Menu, UserCircle, Search, PlusCircle, LogOut, Loader2, MessageCircle } from 'lucide-react'; // Removed Bell
 import { NAV_ITEMS, APP_NAME } from '@/lib/constants';
 import { Logo } from '@/components/icons/Logo';
 import NavLink from './NavLink';
@@ -71,7 +71,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 z-10 hidden w-64 flex-col border-r bg-sidebar text-sidebar-foreground sm:flex">
         <div className="flex h-16 items-center border-b border-sidebar-border px-6 shrink-0">
           <Link href="/" className="flex items-center gap-2 font-semibold" onClick={() => handleGenericLinkClick('/')}>
-            <Logo className="h-8 w-auto text-sidebar-foreground" /> {/* Use text-sidebar-foreground for better contrast */}
+            <Logo className="h-8 w-auto text-sidebar-foreground" />
           </Link>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto p-4">
@@ -135,13 +135,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 type="search"
                 placeholder="Search transactions..." 
                 className="pl-8 w-full sm:w-[200px] lg:w-[250px] bg-background" 
-                // Add logic here to actually perform search - this is just UI for now
               />
             </form>
-            <Button variant="ghost" size="icon" className="rounded-full">
-              <Bell className="h-5 w-5" />
-              <span className="sr-only">Notifications</span>
-            </Button>
+            {/* Notification button removed */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="rounded-full">
@@ -158,7 +154,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <DropdownMenuItem asChild>
                     <Link href="/settings" onClick={(e) => { e.preventDefault(); handleGenericLinkClick('/settings'); router.push('/settings'); }}>Settings</Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled>Support</DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href="https://www.instagram.com/i_am_hamza_3/" target="_blank" rel="noopener noreferrer" className="w-full">Support</a>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={logout} className="text-destructive focus:text-destructive focus:bg-destructive/10">
                   <LogOut className="mr-2 h-4 w-4" />
