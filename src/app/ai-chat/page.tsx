@@ -10,7 +10,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { Loader2, Send, User, Sparkles } from 'lucide-react';
+import { Loader2, Send, User, Sparkles, Trash2 } from 'lucide-react'; // Added Trash2
 import { useMutation } from '@tanstack/react-query';
 import { processUserChatMessage, type ChatInput, type ChatOutput } from '@/ai/flows/ai-chat-flow';
 import { cn } from '@/lib/utils';
@@ -24,7 +24,7 @@ interface Message {
 }
 
 export default function AiChatPage() {
-  const { user, loading: authLoading, currency } = useAuth(); // Added currency
+  const { user, loading: authLoading, currency } = useAuth();
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [inputValue, setInputValue] = React.useState('');
   const scrollAreaRef = React.useRef<HTMLDivElement>(null);
@@ -71,11 +71,15 @@ export default function AiChatPage() {
     
     chatMutation.mutate({ 
       userInput: inputValue,
-      userId: user.uid, // Pass userId
-      currency: currency, // Pass currency
-      currentDate: format(new Date(), 'yyyy-MM-dd'), // Pass current date
+      userId: user.uid,
+      currency: currency, 
+      currentDate: format(new Date(), 'yyyy-MM-dd'),
     });
     setInputValue('');
+  };
+
+  const handleClearChat = () => {
+    setMessages([]);
   };
 
   if (authLoading) {
@@ -109,11 +113,17 @@ export default function AiChatPage() {
     <div className="container mx-auto flex h-[calc(100vh-8rem)] flex-col py-6 sm:h-[calc(100vh-10rem)]">
       <PageHeader title="AI Chat Assistant" description="Ask questions or tell BudgetFlow what to do. Try 'give me a financial summary'." />
       <Card className="flex flex-1 flex-col shadow-lg">
-        <CardHeader className="border-b">
+        <CardHeader className="border-b flex flex-row justify-between items-center">
           <CardTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
             Chat with BudgetFlow AI
           </CardTitle>
+          {messages.length > 0 && (
+            <Button variant="ghost" size="icon" onClick={handleClearChat} title="Clear Chat">
+              <Trash2 className="h-5 w-5 text-muted-foreground hover:text-destructive" />
+              <span className="sr-only">Clear Chat</span>
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="flex-1 p-0">
           <ScrollArea className="h-full p-4 sm:p-6" ref={scrollAreaRef}>
@@ -135,7 +145,7 @@ export default function AiChatPage() {
                   )}
                   <div
                     className={cn(
-                      'max-w-[80%] rounded-lg px-3 py-2 text-sm shadow whitespace-pre-wrap', // Increased max-width and added whitespace-pre-wrap
+                      'max-w-[80%] rounded-lg px-3 py-2 text-sm shadow whitespace-pre-wrap',
                       msg.sender === 'user'
                         ? 'bg-primary text-primary-foreground'
                         : 'bg-muted'

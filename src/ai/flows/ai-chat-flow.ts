@@ -11,8 +11,8 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { getFinancialInsights, type FinancialInsightsInput, type FinancialInsightsOutput } from './get-financial-insights-flow';
-import { getTransactions, getBudgets } from '@/lib/firebase/firestore'; // For the tool
-import type { Transaction, Budget } from '@/types';
+import { getTransactions, getBudgets, getGoals } from '@/lib/firebase/firestore'; // Added getGoals
+import type { Transaction, Budget, Goal } from '@/types'; // Added Goal
 import { format } from 'date-fns';
 
 const ChatInputSchema = z.object({
@@ -29,13 +29,19 @@ const ChatOutputSchema = z.object({
 export type ChatOutput = z.infer<typeof ChatOutputSchema>;
 
 // Tool Definition
-const FinancialInsightsOutputSchemaFromFlow = z.object({ // Renaming to avoid conflict in this scope
+// Updated schema to match the FinancialInsightsOutputSchema from get-financial-insights-flow.ts
+const FinancialInsightsOutputSchemaFromTool = z.object({
   spendingSummary: z.string().describe("A brief summary of key spending patterns observed from the transactions."),
   budgetInsights: z.array(z.object({
     budgetId: z.string().describe("ID of the budget this insight refers to."),
     budgetName: z.string().describe("Name of the budget."),
     insight: z.string().describe("A specific insight or tip related to this budget (e.g., nearing limit, underspent).")
   })).describe("Actionable insights and tips for each relevant budget."),
+  goalInsights: z.array(z.object({ // Added goalInsights
+    goalId: z.string().describe("ID of the goal this insight refers to."),
+    goalName: z.string().describe("Name of the goal."),
+    insight: z.string().describe("A specific insight or tip related to this goal (e.g., on track, nearing target date, advice on how to reach).")
+  })).describe("Actionable insights and tips for each relevant financial goal."),
   generalTips: z.array(z.string()).describe("General financial advice or tips based on the overall financial picture."),
 });
 
@@ -43,29 +49,30 @@ const FinancialInsightsOutputSchemaFromFlow = z.object({ // Renaming to avoid co
 const getFinancialSummaryTool = ai.defineTool(
   {
     name: 'getFinancialSummaryTool',
-    description: "Retrieves a summary of the user's current financial situation, including spending habits, budget insights, and general financial tips. Use this if the user asks for an overview of their finances, spending, budget status, financial health, or financial tips.",
+    description: "Retrieves a summary of the user's current financial situation, including spending habits, budget insights, goal progress, and general financial tips. Use this if the user asks for an overview of their finances, spending, budget status, goal status, financial health, or financial tips.",
     inputSchema: z.object({
       userId: z.string().describe("The user's ID."),
       currency: z.string().describe("The user's preferred currency code (e.g., USD)."),
       currentDate: z.string().describe("The current date in ISO format (YYYY-MM-DD)."),
     }),
-    outputSchema: FinancialInsightsOutputSchemaFromFlow,
+    outputSchema: FinancialInsightsOutputSchemaFromTool,
   },
   async ({ userId, currency, currentDate }) => {
     console.log(`[getFinancialSummaryTool] Called for user: ${userId}`);
     try {
       const transactions: Transaction[] = await getTransactions(userId);
       const budgets: Budget[] = await getBudgets(userId);
+      const goals: Goal[] = await getGoals(userId); // Fetch goals
 
       const preparedBudgets = budgets.map(budget => {
         let currentSpent = 0;
         if (budget.categoryId) {
           currentSpent = transactions
-            .filter(t => t.type === 'expense' && t.categoryId === budget.categoryId && t.date.startsWith(currentDate.substring(0,7))) // Filter for current month
+            .filter(t => t.type === 'expense' && t.categoryId === budget.categoryId && t.date.startsWith(currentDate.substring(0,7)))
             .reduce((sum, t) => sum + t.amount, 0);
         } else { 
           currentSpent = transactions
-            .filter(t => t.type === 'expense' && t.date.startsWith(currentDate.substring(0,7))) // Filter for current month
+            .filter(t => t.type === 'expense' && t.date.startsWith(currentDate.substring(0,7)))
             .reduce((sum, t) => sum + t.amount, 0);
         }
         return {
@@ -87,9 +94,18 @@ const getFinancialSummaryTool = ai.defineTool(
         type: t.type,
       }));
 
+      const preparedAIGoals = goals.map(g => ({ // Prepare goals for AI
+        id: g.id,
+        name: g.name,
+        targetAmount: g.targetAmount,
+        currentAmount: g.currentAmount,
+        targetDate: g.targetDate, // Already string | null
+      }));
+
       const insightsInput: FinancialInsightsInput = {
         transactions: preparedAITransactions,
         budgets: preparedBudgets,
+        goals: preparedAIGoals, // Pass prepared goals
         currency: currency,
         currentDate: currentDate,
       };
@@ -100,12 +116,10 @@ const getFinancialSummaryTool = ai.defineTool(
 
     } catch (error) {
       console.error("[getFinancialSummaryTool] Error fetching data or generating insights:", error);
-      // It's important for the tool to return data matching outputSchema, even on error,
-      // or throw an error that the LLM can understand. For simplicity, we'll return a message within the schema.
-      // A more robust approach might involve specific error types.
       return {
         spendingSummary: "I couldn't fetch the financial summary due to an internal error. Please try again later.",
         budgetInsights: [],
+        goalInsights: [], // Ensure goalInsights is present in error case
         generalTips: ["There was an issue generating tips."],
       };
     }
@@ -120,7 +134,7 @@ export async function processUserChatMessage(input: ChatInput): Promise<ChatOutp
 
 const chatPrompt = ai.definePrompt({
   name: 'aiChatBotPrompt',
-  tools: [getFinancialSummaryTool], // Make the tool available to the prompt
+  tools: [getFinancialSummaryTool],
   input: { schema: ChatInputSchema },
   output: { schema: ChatOutputSchema },
   prompt: `You are a friendly and helpful AI assistant for BudgetFlow, a personal finance app.
@@ -131,12 +145,12 @@ Current Date: {{{currentDate}}}
 
 Briefly acknowledge the user's message.
 
-If the user asks for a summary of their finances, their spending habits, budget status, financial health, or any financial tips, use the 'getFinancialSummaryTool' to provide this information. When calling the tool, you MUST provide the 'userId', 'currency', and 'currentDate' from the values provided above. After the tool provides the information, present it clearly to the user.
+If the user asks for a summary of their finances, their spending habits, budget status, goal status, financial health, or any financial tips, use the 'getFinancialSummaryTool' to provide this information. When calling the tool, you MUST provide the 'userId', 'currency', and 'currentDate' from the values provided above. After the tool provides the information, present it clearly to the user. Incorporate insights about budgets and goals naturally into your summary.
 
-If the user asks "What can you do?", tell them you are still learning but can chat with them and provide a summary of their financial insights if they ask.
+If the user asks "What can you do?", tell them you are still learning but can chat with them and provide a summary of their financial insights (including goals) if they ask.
 If the user asks about "Hamza Munir", tell them he is the talented developer of this app.
 
-For any other queries, you are a simple bot. You cannot perform actions like adding transactions or checking budgets directly (unless it's through the financial summary tool).
+For any other queries, you are a simple bot. You cannot perform actions like adding transactions or checking budgets/goals directly (unless it's through the financial summary tool).
 
 Keep your responses concise and friendly.
 If a tool call results in an error message within the summary (e.g., "I couldn't fetch..."), relay that information politely to the user.
