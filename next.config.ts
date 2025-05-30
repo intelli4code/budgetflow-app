@@ -16,12 +16,13 @@ const nextConfig: NextConfig = {
         port: '',
         pathname: '/**',
       },
-      {
-        protocol: 'https',
-        hostname: 'lh5.googleusercontent.com',
-        port: '',
-        pathname: '/**',
-      }
+      // Removed lh5.googleusercontent.com for debugging build
+      // {
+      //   protocol: 'https',
+      //   hostname: 'lh5.googleusercontent.com',
+      //   port: '',
+      //   pathname: '/**',
+      // }
     ],
   },
 };

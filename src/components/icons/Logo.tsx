@@ -1,4 +1,3 @@
-
 // import Image from 'next/image'; // Temporarily commented out
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
@@ -15,16 +14,6 @@ export function Logo({ className, ...props }: LogoProps) {
       {...props}
     >
       BF {/* Placeholder Text Logo */}
-      {/*
-      <Image
-        src="https://lh5.googleusercontent.com/qWl9BqoaHjlBANLIs8xLRHA-e1gojKLruoUUfYqdEGt-7tIc1LGmv3pfKAZFk9Yb60YX3_j0uMbXOGZ1hZ7zod8=w1280"
-        alt="BudgetFlow App Icon"
-        layout="fill"
-        objectFit="contain"
-        priority
-        unoptimized={true}
-      />
-      */}
     </div>
   );
 }
