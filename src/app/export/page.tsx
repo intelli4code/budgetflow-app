@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, FileText, Image as ImageIcon, BarChart2, FileSpreadsheet, Info } from 'lucide-react'; // Added FileSpreadsheet, Info
+import { AlertTriangle, Loader2, FileText, Image as ImageIcon, BarChart2, FileSpreadsheet, Info, ScrollText } from 'lucide-react'; // Added FileSpreadsheet, Info, ScrollText
 import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
@@ -22,6 +22,7 @@ import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format, parseISO, isValid } from 'date-fns';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
@@ -111,7 +112,8 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime()); // Sort by date ascending for reports
+    // Sort by date ascending for reports
+    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime());
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
@@ -135,7 +137,7 @@ export default function ExportPage() {
 
     setIsGenerating(true);
     const reportTypeName = reportType === 'summary' ? 'Financial Summary' : 'Detailed Transactions';
-    const styleName = exportStyle === 'modern' ? 'Modern' : 'Simple Light';
+    const styleName = exportStyle === 'modern' ? 'Modern (Card Style)' : 'Simple Light';
     const filterName = reportType === 'transactions' ? ` (${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)})` : '';
 
     toast({
@@ -148,7 +150,8 @@ export default function ExportPage() {
     if (reportType === 'transactions') {
       fileNameBase += `_${transactionFilter.charAt(0).toUpperCase() + transactionFilter.slice(1)}`;
     }
-    fileNameBase += `_${styleName.replace(' ', '_')}_${safeDate}`;
+    fileNameBase += `_${styleName.replace(/[\s()]/g, '_')}_${safeDate}`;
+
 
     if (!reportCaptureRef || !reportCaptureRef.current) {
         toast({ title: "Error", description: "Could not prepare report for capture.", variant: "destructive" });
@@ -161,17 +164,17 @@ export default function ExportPage() {
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 2, // Increase scale for better resolution
+            scale: 2, 
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff', // Modern is now light theme
+            backgroundColor: exportStyle === 'modern' ? 'hsl(var(--card))' : '#ffffff',
             windowWidth: reportCaptureRef.current.scrollWidth,
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
-            scrollY: -window.scrollY, // Capture full scrollable content
+            scrollY: -window.scrollY, 
             scrollX: 0,
             allowTaint: true,
         });
-        const imgData = canvas.toDataURL('image/png', 0.95); // High quality PNG
+        const imgData = canvas.toDataURL('image/png', 0.95); 
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -181,9 +184,9 @@ export default function ExportPage() {
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PNG) downloaded. Style: ${styleName}.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
-                orientation: canvas.width > canvas.height ? 'l' : 'p', // Auto orientation
+                orientation: canvas.width > canvas.height ? 'l' : 'p', 
                 unit: 'px',
-                format: [canvas.width, canvas.height], // Page size based on captured content
+                format: [canvas.width, canvas.height], 
                 compress: true,
             });
             pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST');
@@ -268,7 +271,7 @@ export default function ExportPage() {
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="transactions" id="transactions" />
                   <Label htmlFor="transactions" className="font-normal cursor-pointer flex items-center">
-                    <FileSpreadsheet className="h-4 w-4 mr-2 text-muted-foreground" /> {/* Changed icon */}
+                    <FileSpreadsheet className="h-4 w-4 mr-2 text-muted-foreground" />
                     Detailed Transactions
                   </Label>
                 </div>
@@ -311,7 +314,7 @@ export default function ExportPage() {
                   <SelectValue placeholder="Select style" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="modern">Default Modern</SelectItem>
+                  <SelectItem value="modern">Default Modern (Card Style)</SelectItem>
                   <SelectItem value="simpleLight">Simple Light</SelectItem>
                 </SelectContent>
               </Select>
@@ -355,3 +358,5 @@ export default function ExportPage() {
     </div>
   );
 }
+
+    

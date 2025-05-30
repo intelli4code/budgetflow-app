@@ -22,104 +22,87 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       ? `${format(dateRange.from, 'PP')} - ${format(dateRange.to, 'PP')}`
       : 'All Time';
 
+    // Styles mimicking ReportPreviewCard (ShadCN Card style)
     const getModernStyles = () => `
       .report-container-detailed-modern {
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        color: #333333; /* Dark gray for text */
-        background-color: #ffffff !important; /* Ensure white background for capture */
-        padding: 30px 20px;
+        font-family: var(--font-geist-sans, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+        color: hsl(var(--foreground)); /* Using HSL var for theme compatibility */
+        background-color: hsl(var(--card)) !important; /* Card background */
+        padding: 20px; /* Consistent padding */
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius); /* ShadCN's default radius */
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); /* ShadCN card shadow */
         width: 100%;
-        max-width: 800px; /* Maintain a reasonable width */
+        max-width: 800px; 
         margin: 0 auto;
         box-sizing: border-box;
       }
-      .report-header-detailed-modern {
+      .report-header-detailed-modern { /* Mimics CardHeader */
+        padding-bottom: 1.5rem; /* p-6, pt-0 for content */
         text-align: center;
-        margin-bottom: 25px;
+        margin-bottom: 1rem;
       }
-      .report-header-detailed-modern h1 {
-        font-size: 24px; /* Slightly reduced for balance */
-        color: #2c3e50; /* Darker, more neutral blue/gray */
-        font-weight: 600; /* Semibold */
-        margin-bottom: 8px;
+      .report-header-detailed-modern h1 { /* Mimics CardTitle */
+        font-size: 1.5rem; /* text-2xl */
+        font-weight: 600; /* font-semibold */
+        line-height: 1;
+        letter-spacing: -0.025em; /* tracking-tight */
+        color: hsl(var(--card-foreground));
+        margin-bottom: 0.375rem; /* space-y-1.5 in CardHeader */
       }
-      .report-header-detailed-modern h5 {
-        font-size: 13px;
-        color: #7f8c8d; /* Softer gray */
+      .report-header-detailed-modern h5 { /* Mimics CardDescription */
+        font-size: 0.875rem; /* text-sm */
+        color: hsl(var(--muted-foreground));
+        margin: 2px 0;
         font-weight: normal;
-        margin: 4px 0;
       }
-      .report-header-detailed-modern hr.title-hr {
-        border: 0;
-        height: 1px; /* Thinner line */
-        background-color: #bdc3c7; /* Lighter gray line */
-        margin-top: 15px;
-        margin-bottom: 25px;
-        width: 100%;
+      .report-content-detailed-modern { /* Mimics CardContent */
+        /* padding-top: 0 for CardContent if header has p-6 */
       }
       .report-table-wrapper-modern {
-        border: 1px solid #e0e0e0; /* Light border around table */
-        border-radius: 8px; /* Rounded corners for the table wrapper */
-        overflow: hidden; /* To clip table corners if table itself isn't rounded */
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05); /* Subtle shadow */
+        /* No specific wrapper for this card style, table sits in content */
       }
       .report-table-detailed-modern {
         width: 100%;
         border-collapse: collapse;
+        font-size: 0.875rem; /* text-sm */
       }
       .report-table-detailed-modern th,
       .report-table-detailed-modern td {
-        padding: 12px 15px; /* More padding */
+        padding: 0.75rem 1rem; /* py-3 px-4 */
         text-align: left;
-        font-size: 12px; /* Slightly smaller for more data */
-        border-bottom: 1px solid #ecf0f1; /* Light horizontal lines */
+        border-bottom: 1px solid hsl(var(--border));
       }
       .report-table-detailed-modern thead th {
-        background-color: #f7f9fa !important; /* Very light gray for header */
-        color: #555555 !important; /* Darker gray header text */
-        font-weight: 600; /* Semibold */
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
+        color: hsl(var(--muted-foreground)) !important;
+        font-weight: 500; /* font-medium */
+        background-color: transparent !important; /* No special bg for header in this style */
+      }
+      .report-table-detailed-modern tbody tr:last-child td {
+        border-bottom: none; /* No border for last row */
       }
       .report-table-detailed-modern tbody tr {
-        background-color: #ffffff !important;
-      }
-      .report-table-detailed-modern tbody tr:nth-child(even) {
-        background-color: #fcfdfe !important; /* Very subtle zebra striping */
-      }
-      .report-table-detailed-modern tbody tr:hover {
-        background-color: #f0f4f8 !important; /* Hover state */
-      }
-      .report-table-detailed-modern td {
-        color: #34495e !important; /* Main text color */
+        background-color: transparent !important; /* No zebra striping for this simpler card style */
       }
       .report-table-detailed-modern .amount {
         text-align: right;
-        font-weight: 500; /* Medium weight for amounts */
+        font-weight: 500;
       }
       .report-table-detailed-modern .amount-expense {
-        color: #e74c3c !important; /* Clear red */
+        color: hsl(var(--destructive)) !important;
       }
       .report-table-detailed-modern .amount-income {
-        color: #27ae60 !important; /* Clear green */
+        color: hsl(var(--accent)) !important; /* Using accent for income, or could be a specific green */
       }
       .watermark-detailed-modern {
         text-align: center;
-        margin-top: 30px;
-        padding-top: 15px;
-      }
-      .watermark-detailed-modern hr.watermark-hr {
-        border: 0;
-        height: 1px;
-        background-color: #ecf0f1; /* Light gray line */
-        margin-bottom: 10px;
-        width: 40%; /* Shorter line */
-        margin-left: auto;
-        margin-right: auto;
+        margin-top: 1.5rem; /* Consistent spacing */
+        padding-top: 1rem;
+        border-top: 1px solid hsl(var(--border));
       }
       .watermark-detailed-modern p {
-        font-size: 11px;
-        color: #95a5a6; /* Lighter gray for watermark */
+        font-size: 0.75rem; /* text-xs */
+        color: hsl(var(--muted-foreground));
       }
     `;
 
@@ -129,12 +112,14 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         color: #333333;
         background-color: #ffffff;
         padding: 20px;
+        border: 1px solid #DDDDDD;
+        width: 100%;
+        max-width: 800px;
+        margin: 0 auto;
       }
       .report-header-detailed-simple {
         text-align: center;
         margin-bottom: 20px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid #cccccc;
       }
       .report-header-detailed-simple h1 {
         font-size: 22px;
@@ -195,15 +180,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         text-align: center;
         margin-top: 25px;
         padding-top: 10px;
-      }
-      .watermark-detailed-simple hr.watermark-hr {
-        border: 0;
-        height: 1px;
-        background-color: #EEEEEE;
-        margin-bottom: 10px;
-        width: 50%;
-        margin-left: auto;
-        margin-right: auto;
+        border-top: 1px solid #EEEEEE;
       }
       .watermark-detailed-simple p {
         font-size: 10px;
@@ -215,23 +192,27 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     const stylesToApply = isModern ? getModernStyles() : getSimpleLightStyles();
     const containerClass = isModern ? 'report-container-detailed-modern' : 'report-container-detailed-simple';
     const headerClass = isModern ? 'report-header-detailed-modern' : 'report-header-detailed-simple';
+    const contentClass = isModern ? 'report-content-detailed-modern' : ''; // Only for modern
     const tableWrapperClass = isModern ? 'report-table-wrapper-modern' : 'report-table-wrapper-simple';
     const tableClass = isModern ? 'report-table-detailed-modern' : 'report-table-detailed-simple';
     const watermarkClass = isModern ? 'watermark-detailed-modern' : 'watermark-detailed-simple';
 
     if (!transactions || transactions.length === 0) {
       return (
-        <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: '#ffffff' }}> {/* Default white bg */}
+        <div ref={ref} className={`${containerClass}`} style={{ backgroundColor: isModern ? 'hsl(var(--card))' : '#ffffff' }}>
           <style jsx global>{stylesToApply}</style>
           <div className={headerClass}>
             <h1>Detailed Transaction Report</h1>
             <h5>Period: {formattedDateRange}</h5>
             <h5>Currency: {currency}</h5>
-            {isModern ? <hr className="title-hr"/> : <hr className="title-hr"/>}
+            {isModern ? null : <hr className="title-hr"/>}
           </div>
-          <p className="py-10 text-center" style={{color: '#555555'}}>No transactions to display for the selected criteria.</p>
+          <div className={contentClass}>
+            <p style={{ textAlign: 'center', padding: '2rem 0', color: isModern ? 'hsl(var(--muted-foreground))' : '#555555' }}>
+              No transactions to display for the selected criteria.
+            </p>
+          </div>
           <div className={watermarkClass}>
-            <hr className="watermark-hr"/>
             <p>Expense tracker by Hamza Munir</p>
           </div>
         </div>
@@ -239,7 +220,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
     }
 
     return (
-      <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? '#ffffff' : '#ffffff' }}>
+      <div ref={ref} className={`${containerClass}`} style={{ backgroundColor: isModern ? 'hsl(var(--card))' : '#ffffff' }}>
         <style jsx global>{`
           @media print {
             body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -250,36 +231,37 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
           <h1>Detailed Transaction Report</h1>
           <h5>Period: {formattedDateRange}</h5>
           <h5>Currency: {currency}</h5>
-          <hr className="title-hr"/>
+          {isModern ? null : <hr className="title-hr"/>}
         </div>
-        <div className={tableWrapperClass}>
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th>Category</th>
-                <th>Type</th>
-                <th style={{textAlign: 'right'}}>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {transactions.map((t) => (
-                <tr key={t.id}>
-                  <td>{format(parseISO(t.date), 'PP')}</td>
-                  <td>{t.description}</td>
-                  <td>{t.categoryId}</td>
-                  <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
-                  <td className={`${t.type === 'expense' ? 'amount-expense' : 'amount-income'} amount`}>
-                    {currency} {formatCurrency(t.amount, currency, { style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </td>
+        <div className={contentClass}>
+          <div className={tableWrapperClass}>
+            <table className={tableClass}>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th>Type</th>
+                  <th style={{textAlign: 'right'}}>Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {transactions.map((t) => (
+                  <tr key={t.id}>
+                    <td>{format(parseISO(t.date), 'PP')}</td>
+                    <td>{t.description}</td>
+                    <td>{t.categoryId}</td>
+                    <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
+                    <td className={`${t.type === 'expense' ? 'amount-expense' : 'amount-income'} amount`}>
+                      {currency} {formatCurrency(t.amount, currency, { style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
         <div className={watermarkClass}>
-           <hr className="watermark-hr"/>
           <p>Expense tracker by Hamza Munir</p>
         </div>
       </div>
@@ -289,4 +271,4 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
 DetailedTransactionsReport.displayName = 'DetailedTransactionsReport';
 export default DetailedTransactionsReport;
-
+    
