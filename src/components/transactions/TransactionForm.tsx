@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -13,21 +12,22 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CalendarIcon, MapPin, Zap, Loader2, ListPlus, Repeat, XCircle, TagsIcon } from 'lucide-react';
+import { CalendarIcon, MapPin, Zap, Loader2, ListPlus, Repeat, XCircle, TagsIcon, PlusCircle } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { categorizeTransaction, type CategorizeTransactionInput } from '@/ai/flows/categorize-transaction';
-import type { PastTransaction, Transaction, FirestoreTransactionData, Category, TransactionType, RecurrenceSettings } from '@/types';
+import type { PastTransaction, Transaction, FirestoreTransactionData, Category, TransactionType, RecurrenceSettings, NewCategoryData } from '@/types';
 import { RECURRENCE_FREQUENCIES, RECURRENCE_FREQUENCY_LABELS } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
-import { addTransaction, updateTransaction, getUserCategories } from '@/lib/firebase/firestore';
+import { addTransaction, updateTransaction, getUserCategories, addCategory } from '@/lib/firebase/firestore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Switch } from '@/components/ui/switch';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+
 
 const recurrenceSchema = z.object({
     isRecurring: z.boolean().default(false),
@@ -47,11 +47,11 @@ const transactionFormSchema = z.object({
   type: z.enum(['income', 'expense']).default('expense'),
   amount: z.coerce.number().positive({ message: 'Amount must be positive' }),
   date: z.date({ required_error: 'Date is required' }),
-  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one in Settings.' }),
+  categoryId: z.string().min(1, { message: 'Category is required. Please select or add one.' }),
   description: z.string().min(1, { message: 'Description is required' }).max(100),
   paymentMethod: z.string().optional(),
   location: z.string().optional(),
-  tags: z.string().optional(), // Tags will be comma-separated string in form, converted to array
+  tags: z.string().optional(),
   recurrence: recurrenceSchema.optional(),
 });
 
@@ -67,6 +67,11 @@ const mockPastTransactions: PastTransaction[] = [
     { description: "Netflix subscription", category: "Life & Entertainment" }
 ];
 
+const newCategoryFormSchema = z.object({
+  newCategoryName: z.string().min(1, "Category name is required").max(50, "Category name too long"),
+});
+type NewCategoryFormValues = z.infer<typeof newCategoryFormSchema>;
+
 export default function TransactionForm({ transaction }: TransactionFormProps) {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -75,6 +80,13 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
   const isEditMode = !!transaction;
 
   const [isAISuggesting, setIsAISuggesting] = React.useState(false);
+  const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
+  
+  const newCategoryForm = useForm<NewCategoryFormValues>({
+    resolver: zodResolver(newCategoryFormSchema),
+    defaultValues: { newCategoryName: '' },
+  });
+
 
   const form = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionFormSchema),
@@ -86,7 +98,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       description: transaction?.description || '',
       paymentMethod: transaction?.paymentMethod || '',
       location: transaction?.location || '',
-      tags: transaction?.tags ? transaction.tags.join(', ') : '', // Join tags for input
+      tags: transaction?.tags ? transaction.tags.join(', ') : '',
       recurrence: transaction?.recurrence ? {
         isRecurring: transaction.recurrence.isRecurring,
         frequency: transaction.recurrence.frequency,
@@ -147,7 +159,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
     }
   }, [transaction, reset]);
 
-  const mutation = useMutation({
+  const transactionMutation = useMutation({
     mutationFn: async (data: TransactionFormValues) => {
       if (!user) throw new Error("User not authenticated");
 
@@ -189,7 +201,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       if (isEditMode && transaction?.id) {
         router.push(`/transactions/${transaction.id}`);
       } else {
-        reset();
+        reset(); // Reset main form
         router.push('/transactions');
       }
     },
@@ -202,8 +214,38 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
     },
   });
 
+  const addCategoryMutation = useMutation({
+    mutationFn: (categoryData: NewCategoryData) => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      return addCategory(user.uid, categoryData);
+    },
+    onSuccess: (newCategoryId, variables) => { // Firestore addCategory now returns id
+      toast({ title: "Category Added", description: `Category "${variables.name}" successfully created.` });
+      queryClient.invalidateQueries({ queryKey: ['userCategories', user?.uid] }).then(() => {
+          // After categories are refetched, set the value.
+          // We need to ensure the new category is in the availableCategories list.
+          // The name is what's stored in categoryId field.
+          setValue('categoryId', variables.name, { shouldValidate: true });
+      });
+      newCategoryForm.reset();
+      setIsAddCategoryDialogOpen(false);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error Adding Category", description: error.message || "Could not add category.", variant: "destructive" });
+    },
+  });
+
+  const handleAddNewCategory = (data: NewCategoryFormValues) => {
+    const newCategory: NewCategoryData = {
+      name: data.newCategoryName.trim(),
+      type: transactionType, // Use the current transaction type
+    };
+    addCategoryMutation.mutate(newCategory);
+  };
+
+
   const onSubmit = (data: TransactionFormValues) => {
-    mutation.mutate(data);
+    transactionMutation.mutate(data);
   };
 
   const handleDescriptionBlur = async () => {
@@ -212,7 +254,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
       try {
         const aiInput: CategorizeTransactionInput = {
           description: descriptionValue,
-          pastTransactions: mockPastTransactions,
+          pastTransactions: mockPastTransactions, 
         };
         const result = await categorizeTransaction(aiInput);
         if (result.category) {
@@ -226,7 +268,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
           } else {
              toast({
               title: "AI Suggestion",
-              description: `Suggested: ${result.category}. Please add it in Settings or choose an existing one.`,
+              description: `Suggested: ${result.category}. You can add it using the '+' button or choose an existing one.`,
               variant: "default"
             });
           }
@@ -240,9 +282,12 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
     }
   };
 
-  const isProcessing = mutation.isPending || isFormSubmitting || isAISuggesting || (categoriesLoading && !!user);
+  const isProcessing = transactionMutation.isPending || isFormSubmitting || isAISuggesting || (categoriesLoading && !!user);
+  const isAddingCategory = addCategoryMutation.isPending;
+
 
   return (
+    <>
     <Card className="shadow-lg">
       <CardHeader>
         <CardTitle>{isEditMode ? 'Edit Transaction' : 'Create New Transaction'}</CardTitle>
@@ -259,7 +304,7 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                   <Select
                     onValueChange={(value) => {
                         field.onChange(value);
-                        setValue('categoryId', '');
+                        setValue('categoryId', ''); // Reset category when type changes
                     }}
                     value={field.value}
                     disabled={isProcessing}
@@ -345,20 +390,29 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
                           ) : (
                             <div className="p-4 text-center text-muted-foreground">
                               No {transactionType} categories found.
-                              <Link href="/settings#categories" className="text-primary underline ml-1">Add one?</Link>
                             </div>
                           )}
                         </SelectContent>
                     </Select>
                     )}
                 />
-                 <Button variant="outline" size="icon" asChild disabled={isProcessing}>
-                    <Link href="/settings#categories" aria-label="Manage Categories">
-                        <ListPlus />
-                    </Link>
+                 <Button 
+                    type="button" 
+                    variant="outline" 
+                    size="icon" 
+                    onClick={() => setIsAddCategoryDialogOpen(true)} 
+                    disabled={isProcessing || categoriesLoading}
+                    aria-label="Add New Category"
+                >
+                    <PlusCircle className="h-4 w-4"/>
                  </Button>
             </div>
             {errors.categoryId && <p className="text-sm text-destructive mt-1">{errors.categoryId.message}</p>}
+            {(!categoriesLoading && !categoriesError && availableCategories.length === 0) && (
+                <p className="text-xs text-muted-foreground mt-1">
+                    No {transactionType} categories available. Click the '+' to add one.
+                </p>
+            )}
           </div>
 
           <div>
@@ -492,5 +546,40 @@ export default function TransactionForm({ transaction }: TransactionFormProps) {
         </form>
       </CardContent>
     </Card>
+
+    {/* Add New Category Dialog */}
+    <Dialog open={isAddCategoryDialogOpen} onOpenChange={setIsAddCategoryDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New {transactionType === 'income' ? 'Income' : 'Expense'} Category</DialogTitle>
+            <DialogDescription>
+              Enter the name for your new category. It will be specific to {transactionType === 'income' ? 'income' : 'expense'} transactions.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={newCategoryForm.handleSubmit(handleAddNewCategory)} className="space-y-4 py-2">
+            <div>
+              <Label htmlFor="newCategoryName">Category Name</Label>
+              <Input
+                id="newCategoryName"
+                {...newCategoryForm.register('newCategoryName')}
+                placeholder="e.g., Freelance, Utilities"
+                disabled={isAddingCategory}
+              />
+              {newCategoryForm.formState.errors.newCategoryName && (
+                <p className="text-sm text-destructive mt-1">{newCategoryForm.formState.errors.newCategoryName.message}</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsAddCategoryDialogOpen(false)} disabled={isAddingCategory}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isAddingCategory}>
+                {isAddingCategory ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</> : 'Save Category'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
