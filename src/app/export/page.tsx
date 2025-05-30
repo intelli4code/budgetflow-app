@@ -11,18 +11,17 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { AlertTriangle, Loader2, FileText, Image as ImageIcon, BarChart2 } from 'lucide-react';
+import { AlertTriangle, Loader2, FileText, Image as ImageIcon, BarChart2, FileSpreadsheet, Info } from 'lucide-react'; // Added FileSpreadsheet, Info
 import type { DateRange } from 'react-day-picker';
 import type { Transaction } from '@/types';
 import { getTransactions } from '@/lib/firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
-// Removed ReportPreviewCard import as it's no longer directly displayed in the preview area
 import DetailedTransactionsReport, { type ExportStyleTemplate } from '@/components/export/DetailedTransactionsReport';
-import ReportPreviewCard from '@/components/export/ReportPreviewCard'; // Still needed for the hidden capture div
+import ReportPreviewCard from '@/components/export/ReportPreviewCard';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { format, parseISO } from 'date-fns';
-// Removed ScrollArea as the preview section is removed.
+import { format, parseISO, isValid } from 'date-fns';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 
 const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRange, onDateChange: (range?: DateRange) => void }) => {
@@ -31,14 +30,14 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
 
   const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newStartDateString = e.target.value;
-    const newStartDate = newStartDateString ? new Date(newStartDateString + "T00:00:00") : undefined;
+    const newStartDate = newStartDateString ? new Date(newStartDateString + "T00:00:00") : undefined; // Ensure time is start of day
     setStartDate(newStartDate);
     onDateChange({ from: newStartDate, to: endDate });
   };
 
   const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newEndDateString = e.target.value;
-    const newEndDate = newEndDateString ? new Date(newEndDateString + "T00:00:00") : undefined;
+    const newEndDate = newEndDateString ? new Date(newEndDateString + "T00:00:00") : undefined; // Ensure time is start of day
     setEndDate(newEndDate);
     onDateChange({ from: startDate, to: newEndDate });
   };
@@ -47,7 +46,7 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
     <div className="flex flex-col lg:flex-row gap-2 lg:items-center">
       <input
         type="date"
-        value={startDate ? startDate.toISOString().split('T')[0] : ''}
+        value={startDate && isValid(startDate) ? format(startDate, 'yyyy-MM-dd') : ''}
         onChange={handleStartDateChange}
         className="border border-input rounded-md px-3 py-2 text-sm w-full bg-background text-foreground"
         aria-label="Start Date"
@@ -55,7 +54,7 @@ const DatePickerWithRangePlaceholder = ({ date, onDateChange }: { date?: DateRan
       <span className="text-muted-foreground self-center lg:self-auto">to</span>
       <input
         type="date"
-        value={endDate ? endDate.toISOString().split('T')[0] : ''}
+        value={endDate && isValid(endDate) ? format(endDate, 'yyyy-MM-dd') : ''}
         onChange={handleEndDateChange}
         className="border border-input rounded-md px-3 py-2 text-sm w-full bg-background text-foreground"
         aria-label="End Date"
@@ -94,12 +93,13 @@ export default function ExportPage() {
     let filtered = [...transactionsData];
 
     if (dateRange && dateRange.from && dateRange.to) {
+      const fromDate = new Date(dateRange.from);
+      fromDate.setHours(0, 0, 0, 0); // Start of the day
+      const toDate = new Date(dateRange.to);
+      toDate.setHours(23, 59, 59, 999); // End of the day
+
       filtered = filtered.filter(t => {
         const transactionDate = parseISO(t.date);
-        const fromDate = new Date(dateRange.from!);
-        fromDate.setHours(0, 0, 0, 0);
-        const toDate = new Date(dateRange.to!);
-        toDate.setHours(23, 59, 59, 999);
         return transactionDate >= fromDate && transactionDate <= toDate;
       });
     }
@@ -111,7 +111,7 @@ export default function ExportPage() {
         filtered = filtered.filter(t => t.type === 'expense');
       }
     }
-    return filtered.sort((a, b) => parseISO(b.date).getTime() - parseISO(a.date).getTime());
+    return filtered.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime()); // Sort by date ascending for reports
   }, [transactionsData, dateRange, reportType, transactionFilter]);
 
 
@@ -156,21 +156,22 @@ export default function ExportPage() {
         return;
     }
 
+    // Ensure content is rendered for capture, wait for styles to apply
     await new Promise(resolve => setTimeout(resolve, 500));
 
     try {
         const canvas = await html2canvas(reportCaptureRef.current, {
-            scale: 2,
+            scale: 2, // Increase scale for better resolution
             useCORS: true,
-            backgroundColor: exportStyle === 'modern' && reportType === 'transactions' ? '#ffffff' : (exportStyle === 'modern' && reportType === 'summary' ? '#ffffff' : '#ffffff'),
+            backgroundColor: exportStyle === 'modern' ? '#ffffff' : '#ffffff', // Modern is now light theme
             windowWidth: reportCaptureRef.current.scrollWidth,
             width: reportCaptureRef.current.scrollWidth,
             height: reportCaptureRef.current.scrollHeight,
-            scrollY: -window.scrollY,
+            scrollY: -window.scrollY, // Capture full scrollable content
             scrollX: 0,
             allowTaint: true,
         });
-        const imgData = canvas.toDataURL('image/png', 0.95);
+        const imgData = canvas.toDataURL('image/png', 0.95); // High quality PNG
 
         if (fileFormat === 'png') {
             const link = document.createElement('a');
@@ -180,9 +181,9 @@ export default function ExportPage() {
             toast({ title: "Report Generated", description: `${reportTypeName}${filterName} (PNG) downloaded. Style: ${styleName}.`, variant: "default" });
         } else if (fileFormat === 'pdf') {
             const pdf = new jsPDF({
-                orientation: canvas.width > canvas.height ? 'l' : 'p',
+                orientation: canvas.width > canvas.height ? 'l' : 'p', // Auto orientation
                 unit: 'px',
-                format: [canvas.width, canvas.height],
+                format: [canvas.width, canvas.height], // Page size based on captured content
                 compress: true,
             });
             pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height, undefined, 'FAST');
@@ -191,7 +192,7 @@ export default function ExportPage() {
         }
     } catch (err) {
         console.error("Error generating report:", err);
-        toast({ title: "Export Error", description: `Failed to generate ${reportTypeName}. Check console for details.`, variant: "destructive" });
+        toast({ title: "Export Error", description: `Failed to generate ${reportTypeName}. ${(err as Error).message || 'Check console for details.'}`, variant: "destructive" });
     } finally {
         setIsGenerating(false);
     }
@@ -243,8 +244,8 @@ export default function ExportPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-1 gap-8"> {/* Changed to grid-cols-1 */}
-        <Card className="shadow-lg"> {/* This card will now take full width on medium screens */}
+      <div className="grid grid-cols-1 md:grid-cols-1 gap-8"> {/* Options card takes full width */}
+        <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>Export Options</CardTitle>
             <CardDescription>Select your preferences for the data export.</CardDescription>
@@ -267,7 +268,7 @@ export default function ExportPage() {
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="transactions" id="transactions" />
                   <Label htmlFor="transactions" className="font-normal cursor-pointer flex items-center">
-                    <FileText className="h-4 w-4 mr-2 text-muted-foreground" />
+                    <FileSpreadsheet className="h-4 w-4 mr-2 text-muted-foreground" /> {/* Changed icon */}
                     Detailed Transactions
                   </Label>
                 </div>
@@ -341,16 +342,15 @@ export default function ExportPage() {
                 )}
               </Button>
             </div>
-            <div className="text-sm text-muted-foreground pt-2 flex items-start">
-              <AlertTriangle className="inline h-4 w-4 mr-2 text-yellow-500 shrink-0 mt-0.5" />
-              <span>
-                Note: For long detailed reports, PDF format is recommended. Browser performance may vary with very long reports.
-              </span>
-            </div>
+             <Alert variant="default" className="mt-4">
+              <Info className="h-4 w-4" />
+              <AlertTitle>Note on Report Generation</AlertTitle>
+              <AlertDescription>
+                Reports are generated directly for download. For long detailed reports, PDF format is recommended. Browser performance may vary with very long reports.
+              </AlertDescription>
+            </Alert>
           </CardContent>
         </Card>
-
-        {/* The preview section is removed from here */}
       </div>
     </div>
   );

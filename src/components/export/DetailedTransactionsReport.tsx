@@ -22,16 +22,15 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
       ? `${format(dateRange.from, 'PP')} - ${format(dateRange.to, 'PP')}`
       : 'All Time';
 
-    // Styles matching the provided image for 'modern'
     const getModernStyles = () => `
       .report-container-detailed-modern {
-        font-family: 'Arial', sans-serif; /* Using Arial as a common sans-serif */
-        color: #333333; 
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        color: #333333; /* Dark gray for text */
         background-color: #ffffff !important; /* Ensure white background for capture */
-        padding: 40px 20px; 
+        padding: 30px 20px;
         width: 100%;
-        max-width: 800px; /* Constrain width for better layout */
-        margin: 0 auto; /* Center the report content */
+        max-width: 800px; /* Maintain a reasonable width */
+        margin: 0 auto;
         box-sizing: border-box;
       }
       .report-header-detailed-modern {
@@ -39,74 +38,88 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         margin-bottom: 25px;
       }
       .report-header-detailed-modern h1 {
-        font-size: 28px; 
-        color: #007bff; /* Light blue color for title */
-        font-weight: bold;
-        margin-bottom: 10px;
+        font-size: 24px; /* Slightly reduced for balance */
+        color: #2c3e50; /* Darker, more neutral blue/gray */
+        font-weight: 600; /* Semibold */
+        margin-bottom: 8px;
       }
       .report-header-detailed-modern h5 {
-        font-size: 14px;
-        color: #555555; /* Darker gray for subtitles */
+        font-size: 13px;
+        color: #7f8c8d; /* Softer gray */
         font-weight: normal;
-        margin: 5px 0;
+        margin: 4px 0;
       }
       .report-header-detailed-modern hr.title-hr {
         border: 0;
-        height: 2px; 
-        background-color: #007bff; /* Light blue line */
+        height: 1px; /* Thinner line */
+        background-color: #bdc3c7; /* Lighter gray line */
         margin-top: 15px;
-        margin-bottom: 30px;
-        width: 100%; /* Make line full width of header container */
+        margin-bottom: 25px;
+        width: 100%;
       }
       .report-table-wrapper-modern {
-        /* No special wrapper styles, direct table styling */
+        border: 1px solid #e0e0e0; /* Light border around table */
+        border-radius: 8px; /* Rounded corners for the table wrapper */
+        overflow: hidden; /* To clip table corners if table itself isn't rounded */
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05); /* Subtle shadow */
       }
       .report-table-detailed-modern {
         width: 100%;
-        border-collapse: collapse; /* Important for cell borders */
-        margin-top: 20px; /* Space between hr and table */
+        border-collapse: collapse;
       }
-      .report-table-detailed-modern th, 
+      .report-table-detailed-modern th,
       .report-table-detailed-modern td {
-        padding: 10px 12px; /* Cell padding */
+        padding: 12px 15px; /* More padding */
         text-align: left;
-        font-size: 13px; /* Standard font size for table content */
+        font-size: 12px; /* Slightly smaller for more data */
+        border-bottom: 1px solid #ecf0f1; /* Light horizontal lines */
       }
       .report-table-detailed-modern thead th {
-        color: #000000 !important; /* Black text for headers */
-        font-weight: bold;
+        background-color: #f7f9fa !important; /* Very light gray for header */
+        color: #555555 !important; /* Darker gray header text */
+        font-weight: 600; /* Semibold */
         text-transform: uppercase;
-        background-color: #ffffff !important; /* White background for header cells */
-        border-bottom: 2px solid #000000; /* Black bottom border for header cells */
+        letter-spacing: 0.5px;
       }
-      /* Data rows: black background, white text, white cell borders */
-      .report-table-detailed-modern tbody tr td {
-         color: #ffffff !important; /* White text for data cells */
-         background-color: #000000 !important; /* Black background for data cells */
-         border: 2px solid #ffffff !important; /* White border for cells */
+      .report-table-detailed-modern tbody tr {
+        background-color: #ffffff !important;
       }
-      .report-table-detailed-modern .amount { 
+      .report-table-detailed-modern tbody tr:nth-child(even) {
+        background-color: #fcfdfe !important; /* Very subtle zebra striping */
+      }
+      .report-table-detailed-modern tbody tr:hover {
+        background-color: #f0f4f8 !important; /* Hover state */
+      }
+      .report-table-detailed-modern td {
+        color: #34495e !important; /* Main text color */
+      }
+      .report-table-detailed-modern .amount {
         text-align: right;
+        font-weight: 500; /* Medium weight for amounts */
       }
       .report-table-detailed-modern .amount-expense {
-        color: #FF4136 !important; /* Bright Red for expense */
-        font-weight: bold;
+        color: #e74c3c !important; /* Clear red */
       }
       .report-table-detailed-modern .amount-income {
-        color: #2ECC40 !important; /* Bright Green for income */
-        font-weight: bold;
+        color: #27ae60 !important; /* Clear green */
       }
       .watermark-detailed-modern {
         text-align: center;
-        margin-top: 40px;
-        padding-top: 20px; /* Add some space before watermark if needed */
+        margin-top: 30px;
+        padding-top: 15px;
       }
       .watermark-detailed-modern hr.watermark-hr {
-        display: none; /* No line above watermark as per image */
+        border: 0;
+        height: 1px;
+        background-color: #ecf0f1; /* Light gray line */
+        margin-bottom: 10px;
+        width: 40%; /* Shorter line */
+        margin-left: auto;
+        margin-right: auto;
       }
       .watermark-detailed-modern p {
-        font-size: 12px;
-        color: #888888; /* Light gray watermark text */
+        font-size: 11px;
+        color: #95a5a6; /* Lighter gray for watermark */
       }
     `;
 
@@ -124,7 +137,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         border-bottom: 1px solid #cccccc;
       }
       .report-header-detailed-simple h1 {
-        font-size: 22px; 
+        font-size: 22px;
         margin-bottom: 5px;
         color: #333333;
         font-weight: 600;
@@ -135,14 +148,14 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
         margin: 2px 0;
         font-weight: normal;
       }
-       .report-header-detailed-simple hr.title-hr { 
+       .report-header-detailed-simple hr.title-hr {
         border: 0;
         height: 1px;
         background-color: #DDDDDD;
         margin-top: 10px;
         margin-bottom: 15px;
       }
-      .report-table-wrapper-simple { 
+      .report-table-wrapper-simple {
         /* No specific wrapper styles for simple theme */
       }
       .report-table-detailed-simple {
@@ -208,18 +221,17 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
     if (!transactions || transactions.length === 0) {
       return (
-        <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: isModern ? '#ffffff' : '#ffffff' }}>
+        <div ref={ref} className={`font-sans ${containerClass}`} style={{ backgroundColor: '#ffffff' }}> {/* Default white bg */}
           <style jsx global>{stylesToApply}</style>
           <div className={headerClass}>
             <h1>Detailed Transaction Report</h1>
             <h5>Period: {formattedDateRange}</h5>
             <h5>Currency: {currency}</h5>
-            {isModern && <hr className="title-hr"/>}
+            {isModern ? <hr className="title-hr"/> : <hr className="title-hr"/>}
           </div>
-          <p className="py-10 text-center" style={{color: isModern ? '#555555' : '#555555'}}>No transactions to display for the selected criteria.</p>
+          <p className="py-10 text-center" style={{color: '#555555'}}>No transactions to display for the selected criteria.</p>
           <div className={watermarkClass}>
-            {/* Removed hr for modern style based on image */}
-            {!isModern && <hr className="watermark-hr"/>} 
+            <hr className="watermark-hr"/>
             <p>Expense tracker by Hamza Munir</p>
           </div>
         </div>
@@ -238,7 +250,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
           <h1>Detailed Transaction Report</h1>
           <h5>Period: {formattedDateRange}</h5>
           <h5>Currency: {currency}</h5>
-          {isModern && <hr className="title-hr"/>}
+          <hr className="title-hr"/>
         </div>
         <div className={tableWrapperClass}>
           <table className={tableClass}>
@@ -259,7 +271,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
                   <td>{t.categoryId}</td>
                   <td>{t.type.charAt(0).toUpperCase() + t.type.slice(1)}</td>
                   <td className={`${t.type === 'expense' ? 'amount-expense' : 'amount-income'} amount`}>
-                    {currency} {formatCurrency(t.amount, currency, { style: 'decimal' })}
+                    {currency} {formatCurrency(t.amount, currency, { style: 'decimal', minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                 </tr>
               ))}
@@ -267,7 +279,7 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
           </table>
         </div>
         <div className={watermarkClass}>
-           {!isModern && <hr className="watermark-hr"/>}
+           <hr className="watermark-hr"/>
           <p>Expense tracker by Hamza Munir</p>
         </div>
       </div>
@@ -277,3 +289,4 @@ const DetailedTransactionsReport = React.forwardRef<HTMLDivElement, DetailedTran
 
 DetailedTransactionsReport.displayName = 'DetailedTransactionsReport';
 export default DetailedTransactionsReport;
+
