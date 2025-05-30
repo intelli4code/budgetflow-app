@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Edit3, Trash2, Loader2, Eye } from "lucide-react"; 
+import { MoreHorizontal, Edit3, Trash2, Loader2, Eye, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import type { Transaction } from "@/types";
 import { format as formatDateFns, parseISO } from "date-fns";
 import { Input } from '../ui/input';
@@ -16,9 +16,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteTransaction } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import Link from 'next/link'; 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, cn } from '@/lib/utils';
 
 
 interface TransactionsTableProps {
@@ -26,6 +26,8 @@ interface TransactionsTableProps {
 }
 
 const ALL_CATEGORIES_VALUE = "_ALL_CATEGORIES_";
+type SortableColumn = 'date' | 'amount' | null;
+type SortDirection = 'asc' | 'desc';
 
 export default function TransactionsTable({ transactions: initialTransactions }: TransactionsTableProps) {
   const { user, currency } = useAuth();
@@ -38,6 +40,12 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const [searchTerm, setSearchTerm] = _React.useState('');
   const [isDeletingId, setIsDeletingId] = _React.useState<string | null>(null);
 
+  const [minAmountFilter, setMinAmountFilter] = _React.useState('');
+  const [maxAmountFilter, setMaxAmountFilter] = _React.useState('');
+  const [paymentMethodFilter, setPaymentMethodFilter] = _React.useState('');
+  const [sortColumn, setSortColumn] = _React.useState<SortableColumn>('date');
+  const [sortDirection, setSortDirection] = _React.useState<SortDirection>('desc');
+
 
   const deleteMutation = useMutation({
     mutationFn: (transactionId: string) => {
@@ -49,7 +57,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
       toast({ title: "Transaction Deleted", description: "Transaction successfully removed." });
       queryClient.invalidateQueries({ queryKey: ['transactions', user?.uid] });
       queryClient.invalidateQueries({ queryKey: ['dashboardData', user?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] }); 
+      queryClient.invalidateQueries({ queryKey: ['budgets', user?.uid] });
     },
     onError: (error: Error) => {
       toast({ title: "Error Deleting", description: error.message || "Could not delete transaction.", variant: "destructive" });
@@ -62,49 +70,101 @@ export default function TransactionsTable({ transactions: initialTransactions }:
   const handleDelete = (id: string) => {
     deleteMutation.mutate(id);
   };
-  
-  
+
+
   const handleEdit = (id: string) => {
     router.push(`/transactions/${id}/edit`);
   };
 
+  const handleSort = (column: SortableColumn) => {
+    if (!column) return;
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc'); // Default to ascending when changing column
+    }
+  };
+
+  const getSortIcon = (column: SortableColumn) => {
+    if (sortColumn !== column) return <ArrowUpDown className="ml-2 h-3 w-3" />;
+    if (sortDirection === 'asc') return <ArrowUp className="ml-2 h-3 w-3" />;
+    return <ArrowDown className="ml-2 h-3 w-3" />;
+  };
+
   const filteredTransactions = _React.useMemo(() => {
+    const minAmount = parseFloat(minAmountFilter);
+    const maxAmount = parseFloat(maxAmountFilter);
+
     return initialTransactions
       .filter(transaction => {
         const transactionDate = formatDateFns(parseISO(transaction.date), 'yyyy-MM-dd');
         return filterDate ? transactionDate === filterDate : true;
       })
       .filter(transaction => (filterCategory === ALL_CATEGORIES_VALUE) ? true : transaction.categoryId === filterCategory)
-      .filter(transaction => transaction.description.toLowerCase().includes(searchTerm.toLowerCase()));
-  }, [initialTransactions, filterDate, filterCategory, searchTerm]);
+      .filter(transaction => transaction.description.toLowerCase().includes(searchTerm.toLowerCase()))
+      .filter(transaction => {
+        if (minAmountFilter && !isNaN(minAmount) && transaction.amount < minAmount) return false;
+        if (maxAmountFilter && !isNaN(maxAmount) && transaction.amount > maxAmount) return false;
+        return true;
+      })
+      .filter(transaction => {
+        if (!paymentMethodFilter) return true;
+        return transaction.paymentMethod?.toLowerCase().includes(paymentMethodFilter.toLowerCase());
+      });
+  }, [initialTransactions, filterDate, filterCategory, searchTerm, minAmountFilter, maxAmountFilter, paymentMethodFilter]);
+
+  const sortedTransactions = _React.useMemo(() => {
+    if (!sortColumn) return filteredTransactions;
+    return [...filteredTransactions].sort((a, b) => {
+      let comparison = 0;
+      if (sortColumn === 'date') {
+        comparison = parseISO(a.date).getTime() - parseISO(b.date).getTime();
+      } else if (sortColumn === 'amount') {
+        comparison = a.amount - b.amount;
+      }
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+  }, [filteredTransactions, sortColumn, sortDirection]);
 
   const uniqueCategories = _React.useMemo(() => {
     const categories = new Set(initialTransactions.map(t => t.categoryId));
     return Array.from(categories);
   }, [initialTransactions]);
 
+  const resetFilters = () => {
+    setSearchTerm('');
+    setFilterDate('');
+    setFilterCategory(ALL_CATEGORIES_VALUE);
+    setMinAmountFilter('');
+    setMaxAmountFilter('');
+    setPaymentMethodFilter('');
+    setSortColumn('date');
+    setSortDirection('desc');
+  };
+
 
   return (
     <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row gap-2 items-center p-4 border rounded-lg bg-card">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 items-end p-4 border rounded-lg bg-card">
             <Input
                 type="text"
                 placeholder="Search descriptions..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full sm:max-w-xs"
+                className="w-full"
             />
             <Input
                 type="date"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                className="w-full sm:max-w-xs"
+                className="w-full"
             />
-            <Select 
-              value={filterCategory} 
+            <Select
+              value={filterCategory}
               onValueChange={setFilterCategory}
             >
-                <SelectTrigger className="w-full sm:max-w-xs">
+                <SelectTrigger className="w-full">
                     <SelectValue placeholder="Filter by category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -114,7 +174,28 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                     ))}
                 </SelectContent>
             </Select>
-             <Button variant="ghost" onClick={() => {setSearchTerm(''); setFilterDate(''); setFilterCategory(ALL_CATEGORIES_VALUE);}} className="w-full sm:w-auto">
+            <Input
+                type="number"
+                placeholder="Min amount"
+                value={minAmountFilter}
+                onChange={(e) => setMinAmountFilter(e.target.value)}
+                className="w-full"
+            />
+            <Input
+                type="number"
+                placeholder="Max amount"
+                value={maxAmountFilter}
+                onChange={(e) => setMaxAmountFilter(e.target.value)}
+                className="w-full"
+            />
+            <Input
+                type="text"
+                placeholder="Payment method..."
+                value={paymentMethodFilter}
+                onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                className="w-full md:col-span-2 lg:col-span-1 xl:col-span-1" // Span across columns on smaller grids if needed
+            />
+             <Button variant="ghost" onClick={resetFilters} className="w-full xl:col-start-5">
                 Clear Filters
             </Button>
         </div>
@@ -123,19 +204,33 @@ export default function TransactionsTable({ transactions: initialTransactions }:
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="px-2 py-3 sm:px-4">Date</TableHead>
+              <TableHead
+                className="px-2 py-3 sm:px-4 cursor-pointer hover:bg-muted/50 transition-colors"
+                onClick={() => handleSort('date')}
+              >
+                <div className="flex items-center">
+                  Date {getSortIcon('date')}
+                </div>
+              </TableHead>
               <TableHead className="px-2 py-3 sm:px-4">Description</TableHead>
               <TableHead className="hidden md:table-cell px-2 py-3 sm:px-4">Category</TableHead>
               <TableHead className="hidden sm:table-cell px-2 py-3 sm:px-4">Type</TableHead>
-              <TableHead className="text-right px-2 py-3 sm:px-4">Amount</TableHead>
+              <TableHead
+                className="text-right px-2 py-3 sm:px-4 cursor-pointer hover:bg-muted/50 transition-colors"
+                onClick={() => handleSort('amount')}
+              >
+                 <div className="flex items-center justify-end">
+                   Amount {getSortIcon('amount')}
+                 </div>
+              </TableHead>
               <TableHead className="text-center px-2 py-3 sm:px-4">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredTransactions.length > 0 ? (
-              filteredTransactions.map((transaction) => (
+            {sortedTransactions.length > 0 ? (
+              sortedTransactions.map((transaction) => (
                 <TableRow key={transaction.id}>
-                  <TableCell className="px-2 py-3 sm:px-4">{formatDateFns(parseISO(transaction.date), "MMM d, yy")}</TableCell>
+                  <TableCell className="px-2 py-3 sm:px-4 whitespace-nowrap">{formatDateFns(parseISO(transaction.date), "MMM d, yy")}</TableCell>
                   <TableCell className="font-medium truncate max-w-[80px] sm:max-w-[100px] md:max-w-[120px] lg:max-w-xs px-2 py-3 sm:px-4">
                     <Link href={`/transactions/${transaction.id}`} className="hover:underline text-primary">
                         {transaction.description}
@@ -146,12 +241,12 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                   </TableCell>
                   <TableCell className="hidden sm:table-cell px-2 py-3 sm:px-4">
                     <Badge variant={transaction.type === 'income' ? 'default' : 'outline'}
-                           className={transaction.type === 'income' ? 'bg-accent text-accent-foreground' : ''}
+                           className={cn(transaction.type === 'income' ? 'bg-accent text-accent-foreground' : '', 'whitespace-nowrap')}
                     >
                       {transaction.type}
                     </Badge>
                   </TableCell>
-                  <TableCell className={`text-right font-semibold px-2 py-3 sm:px-4 ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
+                  <TableCell className={cn('text-right font-semibold px-2 py-3 sm:px-4 whitespace-nowrap', transaction.type === 'income' ? 'text-green-600' : 'text-red-600')}>
                     {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount, currency)}
                   </TableCell>
                   <TableCell className="text-center px-2 py-3 sm:px-4">
@@ -178,7 +273,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
                         <DropdownMenuSeparator />
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            
+
                             <Button variant="ghost" className="w-full justify-start text-sm font-normal text-destructive hover:bg-destructive/10 hover:text-destructive px-2 py-1.5 relative flex items-center">
                               <Trash2 className="mr-2 h-4 w-4" /> Delete
                             </Button>
@@ -210,7 +305,7 @@ export default function TransactionsTable({ transactions: initialTransactions }:
             ) : (
               <TableRow>
                 <TableCell colSpan={6} className="h-24 text-center px-2 py-3 sm:px-4">
-                  No transactions found.
+                  No transactions found matching your filters.
                 </TableCell>
               </TableRow>
             )}
@@ -220,4 +315,4 @@ export default function TransactionsTable({ transactions: initialTransactions }:
     </div>
   );
 }
-
+    
