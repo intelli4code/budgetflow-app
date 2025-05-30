@@ -12,8 +12,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { Loader2, Send, User, Sparkles } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
-import { processUserChatMessage, type ChatInput, type ChatOutput } from '@/ai/flows/ai-chat-flow'; // To be created
+import { processUserChatMessage, type ChatInput, type ChatOutput } from '@/ai/flows/ai-chat-flow';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns'; // For current date
 
 interface Message {
   id: string;
@@ -23,7 +24,7 @@ interface Message {
 }
 
 export default function AiChatPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, currency } = useAuth(); // Added currency
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [inputValue, setInputValue] = React.useState('');
   const scrollAreaRef = React.useRef<HTMLDivElement>(null);
@@ -58,7 +59,7 @@ export default function AiChatPage() {
 
   const handleSendMessage = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!inputValue.trim() || chatMutation.isPending) return;
+    if (!inputValue.trim() || chatMutation.isPending || !user) return;
 
     const userMessage: Message = {
       id: crypto.randomUUID(),
@@ -68,7 +69,12 @@ export default function AiChatPage() {
     };
     setMessages((prevMessages) => [...prevMessages, userMessage]);
     
-    chatMutation.mutate({ userInput: inputValue });
+    chatMutation.mutate({ 
+      userInput: inputValue,
+      userId: user.uid, // Pass userId
+      currency: currency, // Pass currency
+      currentDate: format(new Date(), 'yyyy-MM-dd'), // Pass current date
+    });
     setInputValue('');
   };
 
@@ -101,7 +107,7 @@ export default function AiChatPage() {
 
   return (
     <div className="container mx-auto flex h-[calc(100vh-8rem)] flex-col py-6 sm:h-[calc(100vh-10rem)]">
-      <PageHeader title="AI Chat Assistant" description="Ask questions or tell BudgetFlow what to do." />
+      <PageHeader title="AI Chat Assistant" description="Ask questions or tell BudgetFlow what to do. Try 'give me a financial summary'." />
       <Card className="flex flex-1 flex-col shadow-lg">
         <CardHeader className="border-b">
           <CardTitle className="flex items-center gap-2">
@@ -129,13 +135,13 @@ export default function AiChatPage() {
                   )}
                   <div
                     className={cn(
-                      'max-w-[70%] rounded-lg px-3 py-2 text-sm shadow',
+                      'max-w-[80%] rounded-lg px-3 py-2 text-sm shadow whitespace-pre-wrap', // Increased max-width and added whitespace-pre-wrap
                       msg.sender === 'user'
                         ? 'bg-primary text-primary-foreground'
                         : 'bg-muted'
                     )}
                   >
-                    <p className="whitespace-pre-wrap">{msg.text}</p>
+                    <p>{msg.text}</p>
                     <p className={cn("mt-1 text-xs", msg.sender === 'user' ? 'text-primary-foreground/70' : 'text-muted-foreground/70' )}>
                         {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </p>
@@ -151,6 +157,7 @@ export default function AiChatPage() {
                {messages.length === 0 && (
                 <div className="text-center text-muted-foreground py-10">
                   <p>No messages yet. Start a conversation!</p>
+                  <p className="text-xs mt-1">Try asking: "Can you give me a summary of my finances?"</p>
                 </div>
               )}
             </div>

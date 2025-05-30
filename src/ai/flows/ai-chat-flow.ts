@@ -1,7 +1,7 @@
 
 'use server';
 /**
- * @fileOverview A simple Genkit flow for handling user chat messages.
+ * @fileOverview A Genkit flow for handling user chat messages and providing financial insights.
  *
  * - processUserChatMessage - A function that takes user input and returns an AI response.
  * - ChatInput - The input type for the processUserChatMessage function.
@@ -10,10 +10,16 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
+import { getFinancialInsights, type FinancialInsightsInput, type FinancialInsightsOutput } from './get-financial-insights-flow';
+import { getTransactions, getBudgets } from '@/lib/firebase/firestore'; // For the tool
+import type { Transaction, Budget } from '@/types';
+import { format } from 'date-fns';
 
 const ChatInputSchema = z.object({
   userInput: z.string().describe('The text message input by the user.'),
-  // We can add more context here in the future, like conversation history or userId
+  userId: z.string().describe('The ID of the authenticated user.'),
+  currency: z.string().describe('The currency code for financial context (e.g., USD).'),
+  currentDate: z.string().describe('The current date in ISO format (e.g., YYYY-MM-DD).'),
 });
 export type ChatInput = z.infer<typeof ChatInputSchema>;
 
@@ -22,6 +28,91 @@ const ChatOutputSchema = z.object({
 });
 export type ChatOutput = z.infer<typeof ChatOutputSchema>;
 
+// Tool Definition
+const FinancialInsightsOutputSchemaFromFlow = z.object({ // Renaming to avoid conflict in this scope
+  spendingSummary: z.string().describe("A brief summary of key spending patterns observed from the transactions."),
+  budgetInsights: z.array(z.object({
+    budgetId: z.string().describe("ID of the budget this insight refers to."),
+    budgetName: z.string().describe("Name of the budget."),
+    insight: z.string().describe("A specific insight or tip related to this budget (e.g., nearing limit, underspent).")
+  })).describe("Actionable insights and tips for each relevant budget."),
+  generalTips: z.array(z.string()).describe("General financial advice or tips based on the overall financial picture."),
+});
+
+
+const getFinancialSummaryTool = ai.defineTool(
+  {
+    name: 'getFinancialSummaryTool',
+    description: "Retrieves a summary of the user's current financial situation, including spending habits, budget insights, and general financial tips. Use this if the user asks for an overview of their finances, spending, budget status, financial health, or financial tips.",
+    inputSchema: z.object({
+      userId: z.string().describe("The user's ID."),
+      currency: z.string().describe("The user's preferred currency code (e.g., USD)."),
+      currentDate: z.string().describe("The current date in ISO format (YYYY-MM-DD)."),
+    }),
+    outputSchema: FinancialInsightsOutputSchemaFromFlow,
+  },
+  async ({ userId, currency, currentDate }) => {
+    console.log(`[getFinancialSummaryTool] Called for user: ${userId}`);
+    try {
+      const transactions: Transaction[] = await getTransactions(userId);
+      const budgets: Budget[] = await getBudgets(userId);
+
+      const preparedBudgets = budgets.map(budget => {
+        let currentSpent = 0;
+        if (budget.categoryId) {
+          currentSpent = transactions
+            .filter(t => t.type === 'expense' && t.categoryId === budget.categoryId && t.date.startsWith(currentDate.substring(0,7))) // Filter for current month
+            .reduce((sum, t) => sum + t.amount, 0);
+        } else { 
+          currentSpent = transactions
+            .filter(t => t.type === 'expense' && t.date.startsWith(currentDate.substring(0,7))) // Filter for current month
+            .reduce((sum, t) => sum + t.amount, 0);
+        }
+        return {
+          id: budget.id,
+          name: budget.name,
+          categoryId: budget.categoryId,
+          amountBudgeted: budget.amountBudgeted,
+          currentSpent: currentSpent,
+          type: budget.type,
+        };
+      });
+
+      const preparedAITransactions = transactions.map(t => ({
+        id: t.id,
+        amount: t.amount,
+        date: t.date,
+        categoryId: t.categoryId,
+        description: t.description,
+        type: t.type,
+      }));
+
+      const insightsInput: FinancialInsightsInput = {
+        transactions: preparedAITransactions,
+        budgets: preparedBudgets,
+        currency: currency,
+        currentDate: currentDate,
+      };
+      
+      const insights = await getFinancialInsights(insightsInput);
+      console.log("[getFinancialSummaryTool] Insights generated:", insights);
+      return insights;
+
+    } catch (error) {
+      console.error("[getFinancialSummaryTool] Error fetching data or generating insights:", error);
+      // It's important for the tool to return data matching outputSchema, even on error,
+      // or throw an error that the LLM can understand. For simplicity, we'll return a message within the schema.
+      // A more robust approach might involve specific error types.
+      return {
+        spendingSummary: "I couldn't fetch the financial summary due to an internal error. Please try again later.",
+        budgetInsights: [],
+        generalTips: ["There was an issue generating tips."],
+      };
+    }
+  }
+);
+
+
 // This is the main exported function that the client-side will call
 export async function processUserChatMessage(input: ChatInput): Promise<ChatOutput> {
   return aiChatFlow(input);
@@ -29,17 +120,26 @@ export async function processUserChatMessage(input: ChatInput): Promise<ChatOutp
 
 const chatPrompt = ai.definePrompt({
   name: 'aiChatBotPrompt',
+  tools: [getFinancialSummaryTool], // Make the tool available to the prompt
   input: { schema: ChatInputSchema },
   output: { schema: ChatOutputSchema },
   prompt: `You are a friendly and helpful AI assistant for BudgetFlow, a personal finance app.
 User's message: {{{userInput}}}
+User's ID: {{{userId}}}
+Current Currency: {{{currency}}}
+Current Date: {{{currentDate}}}
 
 Briefly acknowledge the user's message.
-For now, you are a simple bot. You cannot perform actions like adding transactions or checking budgets yet.
-If the user asks "What can you do?", tell them you are still learning but can chat with them.
+
+If the user asks for a summary of their finances, their spending habits, budget status, financial health, or any financial tips, use the 'getFinancialSummaryTool' to provide this information. When calling the tool, you MUST provide the 'userId', 'currency', and 'currentDate' from the values provided above. After the tool provides the information, present it clearly to the user.
+
+If the user asks "What can you do?", tell them you are still learning but can chat with them and provide a summary of their financial insights if they ask.
 If the user asks about "Hamza Munir", tell them he is the talented developer of this app.
 
+For any other queries, you are a simple bot. You cannot perform actions like adding transactions or checking budgets directly (unless it's through the financial summary tool).
+
 Keep your responses concise and friendly.
+If a tool call results in an error message within the summary (e.g., "I couldn't fetch..."), relay that information politely to the user.
 `,
 });
 
@@ -50,14 +150,11 @@ const aiChatFlow = ai.defineFlow(
     outputSchema: ChatOutputSchema,
   },
   async (input) => {
-    // In the future, we could fetch user data or use tools here before calling the prompt.
-    // For example, if the user says "add transaction for $20 groceries", we'd parse that
-    // and call a tool that uses `addTransaction` from firestore.ts.
-
     const { output } = await chatPrompt(input);
     
-    if (!output) {
-        return { aiResponse: "I'm sorry, I couldn't process that. Can you try rephrasing?" };
+    if (!output || !output.aiResponse) {
+      console.warn("[aiChatFlow] AI did not return a structured response or aiResponse field is missing. Output:", output);
+      return { aiResponse: "I'm sorry, I couldn't process that. Can you try rephrasing?" };
     }
     return output;
   }
