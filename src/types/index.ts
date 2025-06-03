@@ -133,6 +133,7 @@ export interface DashboardWidgetSettings {
   showNetBalance: boolean;
   showRecentTransactions: boolean;
   showTopCategories: boolean;
+  selectedDashboardMonth?: string | null; // YYYY-MM format, or null for current month
 }
 
 export interface UserSettings {

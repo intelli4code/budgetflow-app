@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getTransactions, getBudgets } from '@/lib/firebase/firestore';
 import { formatCurrency } from '@/lib/utils';
 import { useGlobalLoading } from '@/contexts/GlobalLoadingContext';
+import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval, getYear, getMonth } from 'date-fns';
 
 const mockSpendingDataColors = [
   'hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))',
@@ -26,52 +27,76 @@ const mockSpendingDataColors = [
 export default function DashboardPage() {
   const { user, loading: authLoading, currency, userSettings } = useAuth();
   const { setIsLoadingPage } = useGlobalLoading();
-  const [budgetProgress, setBudgetProgress] = React.useState(0);
+  
+  const selectedDashboardMonthSetting = userSettings?.dashboardSettings?.selectedDashboardMonth;
 
-  const { data: transactions, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
-    queryKey: ['transactions', user?.uid, { limit: 5 }],
+  const [effectiveDashboardDate, setEffectiveDashboardDate] = React.useState(new Date());
+
+  React.useEffect(() => {
+    if (selectedDashboardMonthSetting) {
+      const [year, month] = selectedDashboardMonthSetting.split('-').map(Number);
+      setEffectiveDashboardDate(new Date(year, month - 1, 1));
+    } else {
+      setEffectiveDashboardDate(new Date()); // Current month
+    }
+  }, [selectedDashboardMonthSetting]);
+
+
+  const { data: allTransactions, isLoading: transactionsLoading, error: transactionsError } = useQuery<Transaction[], Error>({
+    queryKey: ['transactions', user?.uid, 'allForDashboard'], // Changed queryKey to reflect fetching all
     queryFn: async () => {
       if (!user?.uid) return [];
-      console.log(`[DashboardPage] Transactions queryFn: Fetching transactions for user ${user.uid}`);
-      const allTransactions = await getTransactions(user.uid);
-      return allTransactions.slice(0, 5);
+      return getTransactions(user.uid); // Fetch all transactions
     },
     enabled: !!user && !authLoading,
-    onError: (err: Error) => {
-        console.error('[DashboardPage] Transactions queryFn: Full error object:', JSON.stringify(err, Object.getOwnPropertyNames(err as object)));
-    }
   });
 
-  const { data: budgets, isLoading: budgetsLoading, error: budgetsError } = useQuery<Budget[], Error>({
-    queryKey: ['budgets', user?.uid],
+  const { data: allBudgets, isLoading: budgetsLoading, error: budgetsError } = useQuery<Budget[], Error>({
+    queryKey: ['budgets', user?.uid, 'allForDashboard'], // Changed queryKey
     queryFn: async () => {
         if (!user?.uid) return [];
-        console.log(`[DashboardPage] Budgets queryFn: Fetching budgets for user ${user.uid}`);
-        return await getBudgets(user.uid);
+        return getBudgets(user.uid); // Fetch all budgets
     },
     enabled: !!user && !authLoading,
-     onError: (err: Error) => {
-        console.error('[DashboardPage] Budgets queryFn: Full error object:', JSON.stringify(err, Object.getOwnPropertyNames(err as object)));
-    }
   });
 
-  const recentTransactions = transactions || [];
   const dashboardDisplaySettings = userSettings?.dashboardSettings || {
     showSpendingSummary: true,
     showBudgetProgress: true,
     showNetBalance: true,
     showRecentTransactions: true,
     showTopCategories: true,
+    selectedDashboardMonth: null,
   };
+  
+  const formattedSelectedMonth = format(effectiveDashboardDate, 'MMMM yyyy');
 
-  const { totalSpent, totalBudgeted, topSpendingCategories, netBalance } = React.useMemo(() => {
-    if (!transactions || !budgets) return { totalSpent: 0, totalBudgeted: 0, topSpendingCategories: [], netBalance: 0 };
+  const { transactionsForSelectedMonth, totalSpentForSelectedMonth, totalIncomeForSelectedMonth, netBalanceForSelectedMonth, topSpendingCategoriesForSelectedMonth, generalMonthlyBudget } = React.useMemo(() => {
+    if (!allTransactions || !allBudgets) return { 
+        transactionsForSelectedMonth: [], 
+        totalSpentForSelectedMonth: 0, 
+        totalIncomeForSelectedMonth: 0, 
+        netBalanceForSelectedMonth: 0, 
+        topSpendingCategoriesForSelectedMonth: [],
+        generalMonthlyBudget: 0,
+    };
+
+    const start = startOfMonth(effectiveDashboardDate);
+    const end = endOfMonth(effectiveDashboardDate);
+    const interval = { start, end };
+
+    const monthTransactions = allTransactions.filter(t => {
+      try {
+        const transactionDate = parseISO(t.date);
+        return isWithinInterval(transactionDate, interval);
+      } catch (e) { return false; }
+    });
 
     let spent = 0;
     let income = 0;
     const categoryMap: { [key: string]: number } = {};
 
-    transactions.forEach(t => {
+    monthTransactions.forEach(t => {
       if (t.type === 'expense') {
         spent += t.amount;
         categoryMap[t.categoryId] = (categoryMap[t.categoryId] || 0) + t.amount;
@@ -80,27 +105,32 @@ export default function DashboardPage() {
       }
     });
 
-    const overallBudget = budgets.find(b => !b.categoryId && b.type === 'monthly');
-    const budgeted = overallBudget ? overallBudget.amountBudgeted : budgets.reduce((sum, b) => sum + b.amountBudgeted, 0);
-
     const sortedCategories = Object.entries(categoryMap)
       .sort(([, a], [, b]) => b - a)
       .slice(0, 5)
       .map(([name, value], index) => ({ name, value, color: mockSpendingDataColors[index % mockSpendingDataColors.length] }));
 
     const calculatedNetBalance = income - spent;
+    
+    // Calculate general monthly budget
+    const overallBudget = allBudgets.find(b => !b.categoryId && b.type === 'monthly');
+    const monthlyBudgetTotal = overallBudget 
+        ? overallBudget.amountBudgeted 
+        : allBudgets.filter(b => b.type ==='monthly').reduce((sum, b) => sum + b.amountBudgeted, 0);
 
-    return { totalSpent: spent, totalBudgeted: budgeted, topSpendingCategories: sortedCategories, netBalance: calculatedNetBalance };
-  }, [transactions, budgets]);
+    return { 
+        transactionsForSelectedMonth: monthTransactions,
+        totalSpentForSelectedMonth: spent, 
+        totalIncomeForSelectedMonth: income,
+        netBalanceForSelectedMonth: calculatedNetBalance, 
+        topSpendingCategoriesForSelectedMonth: sortedCategories,
+        generalMonthlyBudget: monthlyBudgetTotal,
+    };
+  }, [allTransactions, allBudgets, effectiveDashboardDate]);
 
+  const budgetProgress = generalMonthlyBudget > 0 ? (totalSpentForSelectedMonth / generalMonthlyBudget) * 100 : 0;
+  const recentTransactionsForDisplay = (allTransactions || []).slice(0, 5);
 
-  React.useEffect(() => {
-    if (totalBudgeted > 0) {
-      setBudgetProgress((totalSpent / totalBudgeted) * 100);
-    } else {
-      setBudgetProgress(0);
-    }
-  }, [totalSpent, totalBudgeted]);
 
   if (authLoading || ((transactionsLoading || budgetsLoading) && user)) {
     return (
@@ -128,7 +158,6 @@ export default function DashboardPage() {
     let errorMessage = "Unknown error occurred.";
     if (errorToLog) {
         errorMessage = errorToLog.message;
-        console.error(`[DashboardPage] Displaying full error object:`, JSON.stringify(errorToLog, Object.getOwnPropertyNames(errorToLog as object)));
     }
     return (
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -149,19 +178,19 @@ export default function DashboardPage() {
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <PageHeader title="Dashboard" description="Your financial overview at a glance." />
+      <PageHeader title="Dashboard" description={`Your financial overview for ${formattedSelectedMonth}.`} />
 
       <div className="grid gap-4 sm:gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
         {dashboardDisplaySettings.showSpendingSummary && (
             <Card className="shadow-lg">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Spending (This Month)</CardTitle>
+                <CardTitle className="text-sm font-medium">Total Spending ({formattedSelectedMonth})</CardTitle>
                 <DollarSign className="h-5 w-5 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-                <div className="text-2xl font-bold">{formatCurrency(totalSpent, currency)}</div>
+                <div className="text-2xl font-bold">{formatCurrency(totalSpentForSelectedMonth, currency)}</div>
                 <p className="text-xs text-muted-foreground">
-                {totalBudgeted > 0 ? `out of ${formatCurrency(totalBudgeted, currency)} budgeted` : 'No budget set'}
+                {generalMonthlyBudget > 0 ? `out of ${formatCurrency(generalMonthlyBudget, currency)} budgeted (general monthly)` : 'No general monthly budget set'}
                 </p>
             </CardContent>
             </Card>
@@ -170,17 +199,17 @@ export default function DashboardPage() {
         {dashboardDisplaySettings.showBudgetProgress && (
             <Card className="shadow-lg">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Budget Progress</CardTitle>
+                <CardTitle className="text-sm font-medium">Budget Progress ({formattedSelectedMonth})</CardTitle>
                 <TrendingUp className="h-5 w-5 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-                {totalBudgeted > 0 ? (
+                {generalMonthlyBudget > 0 ? (
                     <>
                     <Progress value={budgetProgress > 100 ? 100 : budgetProgress} className="h-3 my-2" />
-                    <p className="text-xs text-muted-foreground">{budgetProgress.toFixed(0)}% of budget used</p>
+                    <p className="text-xs text-muted-foreground">{budgetProgress.toFixed(0)}% of general monthly budget used</p>
                     </>
                 ) : (
-                    <p className="text-xs text-muted-foreground">No budget to track progress against.</p>
+                    <p className="text-xs text-muted-foreground">No general monthly budget to track progress against.</p>
                 )}
             </CardContent>
             </Card>
@@ -189,14 +218,14 @@ export default function DashboardPage() {
         {dashboardDisplaySettings.showNetBalance && (
             <Card className="shadow-lg md:col-span-2 lg:col-span-1">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Net Balance (This Month)</CardTitle>
-                <Scale className="h-5 w-5 text-muted-foreground" /> {/* Replaced Balance with Scale */}
+                <CardTitle className="text-sm font-medium">Net Balance ({formattedSelectedMonth})</CardTitle>
+                <Scale className="h-5 w-5 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-                <div className={`text-2xl font-bold ${netBalance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {formatCurrency(netBalance, currency)}
+                <div className={`text-2xl font-bold ${netBalanceForSelectedMonth >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    {formatCurrency(netBalanceForSelectedMonth, currency)}
                 </div>
-                <p className="text-xs text-muted-foreground">Based on logged transactions</p>
+                <p className="text-xs text-muted-foreground">Income - Expenses for {formattedSelectedMonth}</p>
             </CardContent>
             </Card>
         )}
@@ -206,11 +235,11 @@ export default function DashboardPage() {
         {dashboardDisplaySettings.showRecentTransactions && (
             <Card className="shadow-lg">
             <CardHeader>
-                <CardTitle>Recent Transactions</CardTitle>
-                <CardDescription>Your last few transactions.</CardDescription>
+                <CardTitle>Recent Transactions (Overall)</CardTitle>
+                <CardDescription>Your last few global transactions.</CardDescription>
             </CardHeader>
             <CardContent>
-                {recentTransactions.length > 0 ? (
+                {recentTransactionsForDisplay.length > 0 ? (
                 <div className="overflow-x-auto">
                     <Table>
                     <TableHeader>
@@ -221,7 +250,7 @@ export default function DashboardPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {recentTransactions.map((transaction) => (
+                        {recentTransactionsForDisplay.map((transaction) => (
                         <TableRow key={transaction.id}>
                             <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{transaction.description}</TableCell>
                             <TableCell className="hidden sm:table-cell">{transaction.categoryId}</TableCell>
@@ -248,15 +277,15 @@ export default function DashboardPage() {
         {dashboardDisplaySettings.showTopCategories && (
             <Card className="shadow-lg">
             <CardHeader>
-                <CardTitle>Top Spending Categories</CardTitle>
-                <CardDescription>Your spending distribution this month.</CardDescription>
+                <CardTitle>Top Spending Categories ({formattedSelectedMonth})</CardTitle>
+                <CardDescription>Your spending distribution for {formattedSelectedMonth}.</CardDescription>
             </CardHeader>
             <CardContent className="h-[300px] sm:h-[350px] w-full">
-                {topSpendingCategories.length > 0 ? (
+                {topSpendingCategoriesForSelectedMonth.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                     <RechartsPieChart>
                     <Pie
-                        data={topSpendingCategories}
+                        data={topSpendingCategoriesForSelectedMonth}
                         cx="50%"
                         cy="50%"
                         labelLine={false}
@@ -266,7 +295,7 @@ export default function DashboardPage() {
                         nameKey="name"
                         label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                     >
-                        {topSpendingCategories.map((entry, index) => (
+                        {topSpendingCategoriesForSelectedMonth.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
                         ))}
                     </Pie>
@@ -275,7 +304,7 @@ export default function DashboardPage() {
                     </RechartsPieChart>
                 </ResponsiveContainer>
                 ) : (
-                    <p className="text-muted-foreground text-center pt-10">No spending data available to display categories.</p>
+                    <p className="text-muted-foreground text-center pt-10">No spending data available for {formattedSelectedMonth} to display categories.</p>
                 )}
             </CardContent>
             </Card>

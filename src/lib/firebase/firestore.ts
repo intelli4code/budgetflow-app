@@ -480,6 +480,7 @@ const DEFAULT_DASHBOARD_SETTINGS: DashboardWidgetSettings = {
   showNetBalance: true,
   showRecentTransactions: true,
   showTopCategories: true,
+  selectedDashboardMonth: null, // Default to current month (handled by client)
 };
 
 export async function getUserSettings(userId: string): Promise<UserSettings | null> {
@@ -495,7 +496,11 @@ export async function getUserSettings(userId: string): Promise<UserSettings | nu
         notifications: data.notifications || { budgetAlerts: true, billReminders: false, dailySummary: true },
         appearance: data.appearance || { theme: 'system' },
         currency: data.currency || 'USD',
-        dashboardSettings: { ...DEFAULT_DASHBOARD_SETTINGS, ...(data.dashboardSettings || {}) },
+        dashboardSettings: { 
+          ...DEFAULT_DASHBOARD_SETTINGS, 
+          ...(data.dashboardSettings || {}),
+          selectedDashboardMonth: data.dashboardSettings?.selectedDashboardMonth !== undefined ? data.dashboardSettings.selectedDashboardMonth : null,
+        },
         updatedAt: data.updatedAt ? safeToISOString(data.updatedAt, 'updatedAt', docSnap.id) : new Date(0).toISOString(),
       };
       return settingsData;
@@ -552,12 +557,18 @@ export async function updateUserDashboardSettings(userId: string, dashboardSetti
   if (!userId) throw new Error('User ID is required to update dashboard settings.');
   try {
     const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
-    await setDoc(settingsDocRef, { dashboardSettings, updatedAt: serverTimestamp() }, { merge: true });
+    // Ensure selectedDashboardMonth is explicitly set to null if undefined, to clear it in Firestore
+    const settingsToSave = {
+      ...dashboardSettings,
+      selectedDashboardMonth: dashboardSettings.selectedDashboardMonth !== undefined ? dashboardSettings.selectedDashboardMonth : null,
+    };
+    await setDoc(settingsDocRef, { dashboardSettings: settingsToSave, updatedAt: serverTimestamp() }, { merge: true });
   } catch (error) {
     console.error("[Firestore] Error updating dashboard settings: ", error);
     throw error;
   }
 }
+
 
 // --- Data Export/Import Functions ---
 export async function getAllUserDataForExport(userId: string): Promise<UserExportData> {
@@ -691,10 +702,18 @@ export async function importAllUserData(userId: string, data: UserExportData): P
     // 3. Import Settings
     if (data.settings) {
       const settingsDocRef = doc(db, 'users', userId, 'settings', 'appSettings');
-      await setDoc(settingsDocRef, {
+      const settingsToImport = {
         ...data.settings,
+        dashboardSettings: {
+          ...DEFAULT_DASHBOARD_SETTINGS, // Ensure all dashboard widget flags are present
+          ...(data.settings.dashboardSettings || {}), // Override with imported widget flags
+          selectedDashboardMonth: data.settings.dashboardSettings?.selectedDashboardMonth !== undefined
+            ? data.settings.dashboardSettings.selectedDashboardMonth
+            : null, // Ensure selectedDashboardMonth is handled
+        },
         updatedAt: serverTimestamp(),
-      });
+      };
+      await setDoc(settingsDocRef, settingsToImport);
       console.log("[Firestore Import] Imported user settings.");
     }
 

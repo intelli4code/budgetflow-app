@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign, Image as ImageIcon, Settings as SettingsIcon, BarChartHorizontal } from "lucide-react";
+import { UserCircle, Palette, Bell, Lock, ListPlus, CreditCard, Save, ShieldCheck, Loader2, AlertTriangle, Trash2, DollarSign, Image as ImageIcon, Settings as SettingsIcon, BarChartHorizontal, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -23,6 +23,7 @@ import { SUPPORTED_CURRENCIES } from '@/lib/constants';
 import { getUserSettings, updateUserNotificationSettings, getUserCategories, addCategory, deleteCategory, updateUserCurrencySetting, updateUserDashboardSettings } from '@/lib/firebase/firestore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { format, getYear, setYear } from 'date-fns';
 
 
 interface NavLinkProps {
@@ -61,6 +62,17 @@ const SettingsNavLink: React.FC<NavLinkProps> = ({ href, icon: Icon, label, onCl
 };
 
 
+const currentYear = getYear(new Date());
+const availableYears = Array.from({ length: 10 }, (_, i) => currentYear - i); // Current year and past 9 years
+const monthOptions = [
+  { value: "current", label: "Current Month" },
+  ...Array.from({ length: 12 }, (_, i) => ({
+    value: (i + 1).toString().padStart(2, '0'), // "01", "02", ... "12"
+    label: format(new Date(2000, i, 1), 'MMMM')
+  }))
+];
+
+
 export default function SettingsPage() {
   const { toast } = useToast();
   const { user, updateUserProfileName, loading: authLoading, userSettings, currency: currentGlobalCurrency, refreshUserSettings } = useAuth();
@@ -86,7 +98,10 @@ export default function SettingsPage() {
     showNetBalance: true,
     showRecentTransactions: true,
     showTopCategories: true,
+    selectedDashboardMonth: null,
   });
+  const [selectedDashboardDisplayYear, setSelectedDashboardDisplayYear] = React.useState<string>(currentYear.toString());
+  const [selectedDashboardDisplayMonth, setSelectedDashboardDisplayMonth] = React.useState<string>("current");
 
 
   React.useEffect(() => {
@@ -104,7 +119,26 @@ export default function SettingsPage() {
           setSelectedCurrency(userSettings.currency);
       }
       if (userSettings.dashboardSettings) {
-        setDashboardWidgetStates(userSettings.dashboardSettings);
+        setDashboardWidgetStates(prev => ({...prev, ...userSettings.dashboardSettings})); // Merge to keep all keys
+        if (userSettings.dashboardSettings.selectedDashboardMonth) {
+          const [year, month] = userSettings.dashboardSettings.selectedDashboardMonth.split('-');
+          setSelectedDashboardDisplayYear(year);
+          setSelectedDashboardDisplayMonth(month);
+        } else {
+          setSelectedDashboardDisplayYear(currentYear.toString());
+          setSelectedDashboardDisplayMonth("current");
+        }
+      } else { // If dashboardSettings is completely missing, initialize with defaults
+         setDashboardWidgetStates({
+            showSpendingSummary: true,
+            showBudgetProgress: true,
+            showNetBalance: true,
+            showRecentTransactions: true,
+            showTopCategories: true,
+            selectedDashboardMonth: null,
+          });
+          setSelectedDashboardDisplayYear(currentYear.toString());
+          setSelectedDashboardDisplayMonth("current");
       }
     } else if (user && !authLoading) {
         refreshUserSettings();
@@ -244,10 +278,18 @@ export default function SettingsPage() {
   };
 
   const handleSaveDashboardSettings = () => {
-    dashboardSettingsMutation.mutate(dashboardWidgetStates);
+    let monthToSave: string | null = null;
+    if (selectedDashboardDisplayMonth !== "current" && selectedDashboardDisplayYear) {
+      monthToSave = `${selectedDashboardDisplayYear}-${selectedDashboardDisplayMonth}`;
+    }
+    const newDashboardSettings: DashboardWidgetSettings = {
+      ...dashboardWidgetStates,
+      selectedDashboardMonth: monthToSave,
+    };
+    dashboardSettingsMutation.mutate(newDashboardSettings);
   };
 
-  const handleDashboardWidgetToggle = (widgetKey: keyof DashboardWidgetSettings) => {
+  const handleDashboardWidgetToggle = (widgetKey: keyof Omit<DashboardWidgetSettings, 'selectedDashboardMonth'>) => {
     setDashboardWidgetStates(prev => ({...prev, [widgetKey]: !prev[widgetKey]}));
   }
 
@@ -285,7 +327,7 @@ export default function SettingsPage() {
     );
   }
 
-  if (!userSettings && !authLoading) {
+  if (!userSettings && !authLoading) { // Still loading settings
     return (
       <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -294,7 +336,7 @@ export default function SettingsPage() {
     );
   }
 
-  if (categoriesLoading) {
+  if (categoriesLoading && user) { // Categories still loading after auth
     return (
       <div className="container mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-200px)] px-4 py-6 sm:px-6 lg:px-8">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -302,6 +344,7 @@ export default function SettingsPage() {
       </div>
     );
   }
+
 
    if (categoriesError) {
     return (
@@ -501,23 +544,53 @@ export default function SettingsPage() {
 
           <Card id="dashboard" className="shadow-lg scroll-mt-20">
             <CardHeader>
-              <CardTitle className="flex items-center"><BarChartHorizontal className="mr-2 h-5 w-5 text-primary" />Dashboard Customization</CardTitle>
-              <CardDescription>Choose which widgets to display on your dashboard.</CardDescription>
+              <CardTitle className="flex items-center"><BarChartHorizontal className="mr-2 h-5 w-5 text-primary" />Dashboard Settings</CardTitle>
+              <CardDescription>Customize your dashboard view and data period.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {(Object.keys(dashboardWidgetStates) as Array<keyof DashboardWidgetSettings>).map((key) => (
-                <div key={key} className="flex items-center justify-between">
-                  <Label htmlFor={key} className="cursor-pointer">
-                    {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace("Show ", "")}
-                  </Label>
-                  <Switch
-                    id={key}
-                    checked={dashboardWidgetStates[key]}
-                    onCheckedChange={() => handleDashboardWidgetToggle(key)}
-                    disabled={dashboardSettingsMutation.isPending}
-                  />
+            <CardContent className="space-y-6">
+              <div>
+                <h4 className="font-medium mb-2 text-md">Displayed Data Period</h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <Label htmlFor="dashboardYear">Year</Label>
+                        <Select value={selectedDashboardDisplayYear} onValueChange={setSelectedDashboardDisplayYear} disabled={dashboardSettingsMutation.isPending}>
+                            <SelectTrigger id="dashboardYear"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {availableYears.map(year => <SelectItem key={year} value={year.toString()}>{year}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div>
+                        <Label htmlFor="dashboardMonth">Month</Label>
+                        <Select value={selectedDashboardDisplayMonth} onValueChange={setSelectedDashboardDisplayMonth} disabled={dashboardSettingsMutation.isPending}>
+                            <SelectTrigger id="dashboardMonth"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {monthOptions.map(opt => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                    </div>
                 </div>
-              ))}
+                <p className="text-xs text-muted-foreground mt-1">Select "Current Month" to always see up-to-date data.</p>
+              </div>
+              <Separator/>
+              <div>
+                <h4 className="font-medium mb-3 text-md">Displayed Widgets</h4>
+                {(Object.keys(dashboardWidgetStates) as Array<keyof DashboardWidgetSettings>)
+                  .filter(key => key !== 'selectedDashboardMonth') // Don't show toggle for month selection itself
+                  .map((key) => (
+                  <div key={key} className="flex items-center justify-between mb-3">
+                    <Label htmlFor={key} className="cursor-pointer">
+                      {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()).replace("Show ", "")}
+                    </Label>
+                    <Switch
+                      id={key}
+                      checked={dashboardWidgetStates[key as keyof Omit<DashboardWidgetSettings, 'selectedDashboardMonth'>]}
+                      onCheckedChange={() => handleDashboardWidgetToggle(key as keyof Omit<DashboardWidgetSettings, 'selectedDashboardMonth'>)}
+                      disabled={dashboardSettingsMutation.isPending}
+                    />
+                  </div>
+                ))}
+              </div>
             </CardContent>
             <CardFooter>
                 <Button onClick={handleSaveDashboardSettings} disabled={dashboardSettingsMutation.isPending} className="w-full sm:w-auto">
